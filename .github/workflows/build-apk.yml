@@ -48,6 +48,11 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: ./gradlew :builder:assembleDebug :builder:assembleRelease --no-daemon
 
+      - name: Check that the template is embedded in the APK
+        run: |
+          unzip -l builder/build/outputs/apk/release/builder-release.apk | grep -E "assets/template.apk" \
+            || { echo "::error::assets/template.apk is missing from the APK"; exit 1; }
+
       - name: Name the release APK
         run: cp builder/build/outputs/apk/release/builder-release.apk "WebApk-Builder-v1.0.${{ github.run_number }}.apk"
 

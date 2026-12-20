@@ -6,14 +6,20 @@ plugins {
 
 // The generated apps are built from the :template module. Its release APK is embedded into this app
 // as assets/template.apk, and the on-device builder patches + signs a copy of it for every build.
+val templateAssetsDir = layout.buildDirectory.dir("generated/templateAssets")
 val embedTemplate = tasks.register<Copy>("embedTemplate") {
     dependsOn(":template:assembleRelease")
     from(rootProject.layout.projectDirectory.dir("template/build/outputs/apk/release")) {
         include("*.apk")
         rename { "template.apk" }
     }
-    into(layout.buildDirectory.dir("generated/templateAssets"))
+    into(templateAssetsDir)
+    doLast {
+        check(templateAssetsDir.get().file("template.apk").asFile.exists()) { "template.apk was not produced by :template:assembleRelease" }
+    }
 }
+// every task that packages assets must wait for the template
+tasks.matching { it.name.startsWith("merge") && it.name.endsWith("Assets") }.configureEach { dependsOn(embedTemplate) }
 
 val releaseKeystore: String? = System.getenv("KEYSTORE_PATH")
 // CI sets VERSION_CODE (the workflow run number); the in-app updater compares it with the latest release tag v1.0.<VERSION_CODE>.
@@ -48,7 +54,7 @@ android {
             signingConfig = signingConfigs.getByName(if (releaseKeystore != null) "release" else "debug")
         }
     }
-    sourceSets.getByName("main").assets.srcDir(embedTemplate.map { it.destinationDir })
+    sourceSets.getByName("main").assets.srcDir(templateAssetsDir)
 
     buildFeatures { compose = true }
     compileOptions {
