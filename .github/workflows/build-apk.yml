@@ -53,6 +53,12 @@ jobs:
           unzip -l builder/build/outputs/apk/release/builder-release.apk | grep -E "assets/template.apk" \
             || { echo "::error::assets/template.apk is missing from the APK"; exit 1; }
 
+      - name: Check that the template keeps its launcher icon paths
+        run: |
+          unzip -p builder/build/outputs/apk/release/builder-release.apk assets/template.apk > "$RUNNER_TEMP/template.apk"
+          unzip -l "$RUNNER_TEMP/template.apk" | grep -E "res/mipmap[^ ]*/ic_launcher.png" \
+            || { echo "::error::template icons were renamed by resource shortening"; exit 1; }
+
       - name: Name the release APK
         run: cp builder/build/outputs/apk/release/builder-release.apk "WebApk-Builder-v1.0.${{ github.run_number }}.apk"
 

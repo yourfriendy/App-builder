@@ -53,6 +53,7 @@ object ApkPatcher {
         }
 
         val icons = entries.filter { ICON_RE.matches(it.name) }.ifEmpty { entries.filter { ICON_FALLBACK_RE.matches(it.name) } }
+        check(icons.isNotEmpty()) { "Could not find the launcher icon in the template (res/mipmap*/ic_launcher.png). Resource path shortening must be off." }
         for (e in icons) {
             val size = pngSize(e.data) ?: continue
             req.icon(size)?.let { e.data = it }
