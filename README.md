@@ -33,6 +33,14 @@ No Android SDK, aapt or Gradle is needed on the phone. The IDE edits **web code*
 
 Local build: `./gradlew :builder:assembleDebug` (needs JDK 17 and the Android SDK). Tests: `./gradlew :core:test`.
 
+## Releases, in-app updates and the signing key
+
+- Every push to `main` builds the app, signs the release APK with the key stored in the repository secrets (`KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`) and publishes a GitHub Release `v1.0.<run number>`. The build refuses to publish if the keystore secret is missing, so a debug-signed build can never reach users.
+- The app version is `1.0.<run number>` (also the Android `versionCode`). **My APKs → App updates** (and a check at every start) reads the latest release, downloads the APK, verifies it has the same package and the same signing certificate as the installed app, then opens the system installer.
+- Install the release APK from the Releases page once; after that updates come from inside the app. A debug build or a build signed with another key cannot be updated in place.
+- Keep a private backup of the keystore: GitHub secrets cannot be read back, and a new key means everyone must uninstall once.
+- `WEBAPK_KEY_BASE64` holds the key used by the *Build Web App APK* workflow. Import the same file in the app (**My APKs → Import key**) and web apps built on the phone and in the cloud update each other.
+
 ## Layout
 
 ```
