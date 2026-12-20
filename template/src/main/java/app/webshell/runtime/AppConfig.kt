@@ -1,0 +1,43 @@
+package app.webshell.runtime
+
+import android.content.Context
+import org.json.JSONObject
+
+/** Reads assets/webapp_config.json, which the builder rewrites for every generated app. */
+class AppConfig(j: JSONObject) {
+    val mode: String = j.optString("mode", "remote")
+    val url: String = j.optString("url", "")
+    val name: String = j.optString("name", "")
+    val javascript = j.optBoolean("javascript", true)
+    val pullToRefresh = j.optBoolean("pullToRefresh", true)
+    val fullscreen = j.optBoolean("fullscreen", false)
+    val keepScreenOn = j.optBoolean("keepScreenOn", false)
+    val zoom = j.optBoolean("zoom", false)
+    val desktopMode = j.optBoolean("desktopMode", false)
+    val openExternalInBrowser = j.optBoolean("openExternalInBrowser", true)
+    val extraHosts: List<String> = j.optJSONArray("extraHosts")?.let { a -> List(a.length()) { a.optString(it) } } ?: emptyList()
+    val orientation: String = j.optString("orientation", "auto")
+    val statusBarColor: String = j.optString("statusBarColor", "")
+    val userAgent: String = j.optString("userAgent", "")
+    val injectCss: String = j.optString("injectCss", "")
+    val injectJs: String = j.optString("injectJs", "")
+    val notifications = j.optBoolean("notifications", true)
+    val downloads = j.optBoolean("downloads", true)
+    val camera = j.optBoolean("camera", true)
+    val microphone = j.optBoolean("microphone", true)
+    val location = j.optBoolean("location", true)
+    val vibrate = j.optBoolean("vibrate", true)
+
+    val startUrl: String get() = if (mode == "local") LOCAL_START else url
+
+    companion object {
+        const val ASSET_HOST = "appassets.androidplatform.net"
+        const val LOCAL_START = "https://$ASSET_HOST/assets/www/index.html"
+
+        fun load(ctx: Context): AppConfig = try {
+            AppConfig(JSONObject(ctx.assets.open("webapp_config.json").bufferedReader().use { it.readText() }))
+        } catch (e: Exception) {
+            AppConfig(JSONObject())
+        }
+    }
+}

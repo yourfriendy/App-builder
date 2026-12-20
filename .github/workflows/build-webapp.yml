@@ -1,0 +1,73 @@
+name: Build Web App APK
+
+# Turns any website into a signed APK in the cloud (same engine as the on-device builder).
+# Run it from the Actions tab: "Build Web App APK" -> "Run workflow".
+
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: Website URL (https://...)
+        required: true
+      app_name:
+        description: App name
+        required: true
+      package_name:
+        description: Package name (leave empty to derive it from the URL)
+        required: false
+      icon_url:
+        description: Direct link to a PNG/JPG icon (optional)
+        required: false
+      permissions:
+        description: all, none, or a list of notifications,downloads,camera,microphone,location,vibrate
+        required: false
+        default: all
+      fullscreen:
+        type: boolean
+        description: Hide status and navigation bars
+        default: false
+      desktop_site:
+        type: boolean
+        description: Request desktop sites
+        default: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Build template app and CLI
+        run: ./gradlew :template:assembleRelease :cli:installDist --no-daemon
+
+      - name: Build the web app APK
+        env:
+          INPUT_URL: ${{ inputs.url }}
+          INPUT_NAME: ${{ inputs.app_name }}
+          INPUT_PACKAGE: ${{ inputs.package_name }}
+          INPUT_ICON: ${{ inputs.icon_url }}
+          INPUT_PERMS: ${{ inputs.permissions }}
+          INPUT_FULLSCREEN: ${{ inputs.fullscreen }}
+          INPUT_DESKTOP: ${{ inputs.desktop_site }}
+          SIGNING_KEY_B64: ${{ secrets.WEBAPK_KEY_BASE64 }}   # optional: key exported from the app
+        run: |
+          args=(--template template/build/outputs/apk/release/template-release-unsigned.apk
+                --url "$INPUT_URL" --name "$INPUT_NAME" --permissions "${INPUT_PERMS:-all}"
+                --version-code "$(( $(date +%s) / 60 ))" --out webapp.apk --key "$RUNNER_TEMP/key.bin")
+          [ -n "$INPUT_PACKAGE" ] && args+=(--package "$INPUT_PACKAGE")
+          [ "$INPUT_FULLSCREEN" = "true" ] && args+=(--fullscreen)
+          [ "$INPUT_DESKTOP" = "true" ] && args+=(--desktop)
+          if [ -n "$INPUT_ICON" ]; then curl -fsSL "$INPUT_ICON" -o "$RUNNER_TEMP/icon.img" && args+=(--icon "$RUNNER_TEMP/icon.img"); fi
+          if [ -n "$SIGNING_KEY_B64" ]; then echo "$SIGNING_KEY_B64" | base64 -d > "$RUNNER_TEMP/key.bin"; fi
+          cli/build/install/cli/bin/cli "${args[@]}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: webapp-apk
+          path: webapp.apk
+          if-no-files-found: error
