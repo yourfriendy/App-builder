@@ -149,7 +149,7 @@ fun CropDialog(source: Bitmap, onDismiss: () -> Unit, onDone: (Bitmap) -> Unit) 
                         Text("Fill transparent areas", Modifier.weight(1f), color = Color.White)
                         if (fill) Box(Modifier.size(34.dp).clip(CircleShape).background(parseHex(bg) ?: Color.White).border(2.dp, Color.White, CircleShape).clickable { pickBg = true })
                     }
-                    GradientButton("Use this logo", onClick = { onDone(render()) })
+                    GradientButton("Use this logo", onClick = { onDone(render()) }, icon = Ico.Check)
                 }
             }
         }

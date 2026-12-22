@@ -27,6 +27,8 @@ class BuildInput(
     val config: WebAppConfig,
     val localFiles: Map<String, ByteArray>,
     val iconUri: Uri?,
+    /** when rebuilding an app: the fingerprint of the key it was signed with */
+    val signer: String? = null,
 )
 
 /** Android side of the build: signing key storage, icon rendering and the patch + sign pipeline from :core. */
@@ -44,10 +46,24 @@ class BuildEngine(private val ctx: Context) {
         return k
     }
 
+    /** Every key that ever signed an app here is kept, so a rebuild can always use the original one. */
+    private fun archive(k: KeyMaterial) {
+        val f = File(ctx.filesDir, "signing/history/${k.fingerprint()}.bin")
+        if (!f.exists()) { f.parentFile?.mkdirs(); f.writeBytes(k.encode()) }
+    }
+
+    fun keyFor(fingerprint: String): KeyMaterial? {
+        val current = loadKey()
+        if (current.fingerprint() == fingerprint) return current
+        val f = File(ctx.filesDir, "signing/history/$fingerprint.bin")
+        return if (f.exists()) try { KeyMaterial.decode(f.readBytes()) } catch (_: Exception) { null } else null
+    }
+
     fun exportKey(): ByteArray = loadKey().encode()
 
     fun importKey(bytes: ByteArray) {
         KeyMaterial.decode(bytes) // throws if it is not a valid key file
+        if (keyFile.exists()) archive(loadKey())
         keyFile.parentFile?.mkdirs()
         keyFile.writeBytes(bytes)
     }
@@ -61,7 +77,10 @@ class BuildEngine(private val ctx: Context) {
         }
 
         log("Loading signing key…")
-        val key = loadKey()
+        val signer = input.signer
+        val key = if (signer == null) loadKey()
+        else keyFor(signer) ?: error("This app was signed with a different key. Import that key in My APKs, then rebuild.")
+        archive(key)
 
         log("Rendering icon…")
         val source = input.iconUri?.let { IconRenderer.decode(ctx, it, 1024) }
@@ -81,11 +100,14 @@ class BuildEngine(private val ctx: Context) {
 
         log("Signing (APK Signature Scheme v2/v3)…")
         val out = File(apkDir, "${input.packageName}-${input.versionName}.apk")
-        out.delete()
+        val signed = File(ctx.cacheDir, "signed.apk")
+        signed.delete()
         try {
-            ApkSigning.sign(unsignedFile, out, key)
+            ApkSigning.sign(unsignedFile, signed, key)
+            signed.copyTo(out, overwrite = true)
         } finally {
             unsignedFile.delete()
+            signed.delete()
         }
 
         log("Verifying that Android can read the APK…")

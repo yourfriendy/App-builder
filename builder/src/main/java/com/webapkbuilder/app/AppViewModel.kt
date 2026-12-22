@@ -23,13 +23,16 @@ import com.webapkbuilder.app.ai.AiModel
 import com.webapkbuilder.app.ai.AiReply
 import com.webapkbuilder.app.ai.AiStore
 import com.webapkbuilder.app.ai.Provider
+import com.webapkbuilder.core.ApkInspector
 import com.webapkbuilder.core.ApkPatcher
+import com.webapkbuilder.core.ApkSigning
 import com.webapkbuilder.core.ProjectZip
 import com.webapkbuilder.core.WebAppConfig
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONObject
 
 /** Every option of the Build tab. */
 class BuildForm {
@@ -77,8 +80,13 @@ class BuildForm {
 
 class ApkInfo(
     val file: File, val label: String, val packageName: String, val versionName: String,
-    val sizeKb: Long, val modified: Long, val icon: ImageBitmap?,
+    val sizeKb: Long, val modified: Long, val icon: ImageBitmap?, val signer: String?,
+    /** true when the app bundles its own web files (so its code can be edited) */
+    val local: Boolean,
 )
+
+/** The app being edited: rebuilding keeps its package name and signature, so it installs as an update. */
+class EditTarget(val label: String, val packageName: String, val signer: String)
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val engine = BuildEngine(app)
@@ -86,7 +94,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     var tab by mutableIntStateOf(0)
     var message by mutableStateOf<String?>(null)
-    val form = BuildForm()
+    var form by mutableStateOf(BuildForm())
+    var editing by mutableStateOf<EditTarget?>(null)
+    private val projectLinks = app.getSharedPreferences("app_projects", 0)
 
     // ---- build ----------------------------------------------------------------------------------
     var building by mutableStateOf(false)
@@ -173,13 +183,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val label = f.name.trim()
         val version = f.versionName.trim().ifEmpty { "1.0" }
         val iconUri = f.iconUri
+        val signer = editing?.signer
         viewModelScope.launch(Dispatchers.Default) {
             try {
                 val files = if (fromProject) {
                     log.add("Collecting project files…")
                     store.collect(project!!)
                 } else emptyMap()
-                val out = engine.build(BuildInput(pkg, label, version, config, files, iconUri)) { log.add(it) }
+                val out = engine.build(BuildInput(pkg, label, version, config, files, iconUri, signer)) { log.add(it) }
+                if (project != null && fromProject) projectLinks.edit().putString(pkg, project).apply()
                 result = readApk(out)
                 refreshApks()
             } catch (e: Throwable) {
@@ -214,7 +226,107 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             label = appInfo.loadLabel(pm).toString()
             icon = try { (appInfo.loadIcon(pm) as Drawable).toBitmap(96, 96).asImageBitmap() } catch (_: Throwable) { null }
         }
-        return ApkInfo(file, label, info.packageName, info.versionName ?: "", file.length() / 1024, file.lastModified(), icon)
+        val signer = try { ApkSigning.signerFingerprint(file) } catch (_: Exception) { null }
+        val local = try { java.util.zip.ZipFile(file).use { it.getEntry("assets/www/index.html") != null } } catch (_: Exception) { false }
+        return ApkInfo(file, label, info.packageName, info.versionName ?: "", file.length() / 1024, file.lastModified(), icon, signer, local)
+    }
+
+    // ---- edit & rebuild ----------------------------------------------------------------------------
+
+    /** Loads a built APK back into the Build tab (or its code into the Studio). */
+    fun editApk(apk: ApkInfo, openCode: Boolean = false) {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val signer = apk.signer ?: error("The APK signature could not be read")
+                require(engine.keyFor(signer) != null) { "This app was signed with a different key. Import that key below first." }
+                val contents = ApkInspector.read(apk.file.readBytes())
+                val json = JSONObject(contents.configJson ?: error("This APK was not made by WebApk Builder"))
+                val local = json.optString("mode") == "local"
+
+                var project: String? = null
+                if (local) {
+                    // keep working on the original project if it still exists, otherwise restore it from the APK
+                    project = projectLinks.getString(apk.packageName, null)?.takeIf { it in store.list() }
+                    if (project == null) {
+                        project = store.uniqueName(apk.label)
+                        store.importFiles(project, contents.www)
+                        projectLinks.edit().putString(apk.packageName, project).apply()
+                    }
+                }
+                val iconUri = contents.icon?.let { bytes ->
+                    val dir = File(getApplication<Application>().filesDir, "icons").apply { mkdirs() }
+                    val f = File(dir, "edit-${System.currentTimeMillis()}.png")
+                    f.writeBytes(bytes)
+                    Uri.fromFile(f)
+                }
+
+                val next = BuildForm().apply {
+                    fromProject = local
+                    this.project = project
+                    url = if (local) "https://" else json.optString("url")
+                    name = apk.label
+                    nameEdited = true
+                    packageName = apk.packageName
+                    packageEdited = true
+                    versionName = nextVersion(apk.versionName)
+                    this.iconUri = iconUri
+                    javascript = json.optBoolean("javascript", true)
+                    pullToRefresh = json.optBoolean("pullToRefresh", true)
+                    fullscreen = json.optBoolean("fullscreen", false)
+                    keepScreenOn = json.optBoolean("keepScreenOn", false)
+                    zoom = json.optBoolean("zoom", false)
+                    desktopMode = json.optBoolean("desktopMode", false)
+                    openExternal = json.optBoolean("openExternalInBrowser", true)
+                    orientation = json.optString("orientation", "auto")
+                    extraHosts = json.optJSONArray("extraHosts")?.let { a -> (0 until a.length()).joinToString(", ") { a.getString(it) } } ?: ""
+                    userAgent = json.optString("userAgent")
+                    statusBarColor = json.optString("statusBarColor")
+                    navigationBarColor = json.optString("navigationBarColor")
+                    splash = json.optBoolean("splash", true)
+                    splashColor = json.optString("splashColor")
+                    secure = json.optBoolean("secure", false)
+                    askDownload = json.optBoolean("askDownloadLocation", true)
+                    injectCss = json.optString("injectCss")
+                    injectJs = json.optString("injectJs")
+                    notifications = json.optBoolean("notifications", true)
+                    downloads = json.optBoolean("downloads", true)
+                    camera = json.optBoolean("camera", true)
+                    microphone = json.optBoolean("microphone", true)
+                    location = json.optBoolean("location", true)
+                    vibrate = json.optBoolean("vibrate", true)
+                }
+                withContext(Dispatchers.Main) {
+                    form = next
+                    editing = EditTarget(apk.label, apk.packageName, signer)
+                    result = null
+                    log.clear()
+                    buildStep = 0
+                    refreshProjects()
+                    val target = project
+                    if (openCode && target != null) {
+                        closeProject()
+                        enterProject(target)
+                        tab = 1
+                    } else tab = 0
+                }
+            } catch (e: Exception) {
+                message = e.message ?: "Could not open this app for editing"
+            }
+        }
+    }
+
+    private fun nextVersion(v: String): String {
+        val m = Regex("(\\d+)(\\D*)$").find(v) ?: return if (v.isBlank()) "1.1" else "$v.1"
+        val n = m.groupValues[1].toLongOrNull() ?: return "$v.1"
+        return v.substring(0, m.range.first) + (n + 1) + m.groupValues[2]
+    }
+
+    /** Leaves edit mode and starts a new, empty app. */
+    fun cancelEdit() {
+        editing = null
+        form = BuildForm()
+        result = null
+        log.clear()
     }
 
     fun deleteApk(file: File) { file.delete(); refreshApks() }

@@ -1,5 +1,6 @@
 package com.webapkbuilder.app.ui
 
+import androidx.compose.material3.Icon
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -58,7 +59,7 @@ fun ColorField(label: String, value: String, defaultLabel: String = "Default", o
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Box(Modifier.size(36.dp).clip(CircleShape).background(c ?: Color.Transparent).border(2.dp, MaterialTheme.colorScheme.outline, CircleShape), contentAlignment = Alignment.Center) {
-            if (c == null) Text("∅", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (c == null) Icon(Ico.Ban, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Column(Modifier.weight(1f)) {
             Text(label, style = MaterialTheme.typography.titleSmall)
@@ -127,7 +128,7 @@ fun ColorPickerDialog(
                         }
                     }
                 }
-                if (fromIcon != null) TextButton(onClick = { fromIcon()?.let { setFrom(it) } }) { Text("🎯  Take the color from my icon") }
+                if (fromIcon != null) TextButton(onClick = { fromIcon()?.let { setFrom(it) } }) { Text("Take the color from my icon") }
             }
         },
         confirmButton = { TextButton(onClick = { onPick(color.toHex()); onDismiss() }) { Text("Use color") } },

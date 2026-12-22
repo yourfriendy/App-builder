@@ -1,5 +1,7 @@
 package com.webapkbuilder.app.ui
 
+import androidx.compose.material3.Icon
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
@@ -87,7 +89,21 @@ fun BuildScreen(vm: AppViewModel, actions: ApkActions) {
                 val scroll = remember(vm.buildStep) { ScrollState(0) }
                 Box(Modifier.weight(1f).fillMaxHeight()) {
                     Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
-                        HeroHeader("🚀", "Build an app", "Turn a website or project into an APK")
+                        val editing = vm.editing
+                        HeroHeader(
+                            if (editing != null) Ico.Edit else Ico.Hammer,
+                            if (editing != null) "Update app" else "Build an app",
+                            if (editing != null) editing.label else "Turn a website or project into an APK",
+                        )
+                        if (editing != null) {
+                            Box(Modifier.padding(start = 14.dp, end = 14.dp, top = 12.dp)) {
+                                GlassCard(accent = Brand.hero) {
+                                    SectionTitle(Ico.Fingerprint, "Same package, same signature", "Rebuilding installs as an update and keeps the app's data")
+                                    Hint("Change anything below, then tap Rebuild. Signature ${editing.signer.take(16).uppercase().chunked(4).joinToString(" ")}")
+                                    SoftButton("Stop editing", { vm.cancelEdit() }, Modifier.fillMaxWidth(), icon = Ico.Close)
+                                }
+                            }
+                        }
                         PillChoice(
                             listOf(0 to "App", 1 to "Design", 2 to "Features", 3 to "More"), vm.buildStep, { vm.buildStep = it },
                             Modifier.padding(start = 14.dp, end = 14.dp, top = 14.dp),
@@ -151,9 +167,9 @@ private fun PreviewCard(vm: AppViewModel, icon: ImageBitmap?, modifier: Modifier
 private fun SourceCard(vm: AppViewModel, onZip: () -> Unit) {
     val f = vm.form
     GlassCard {
-        SectionTitle("🌐", "Source", "What should the app show?")
+        SectionTitle(Ico.Globe, "Source", "What should the app show?")
         PillChoice(
-            listOf(false to "🌐  Website", true to "📁  Project / ZIP"), f.fromProject,
+            listOf(false to "Website", true to "Project / ZIP"), f.fromProject,
             { local -> if (local) { vm.refreshProjects(); f.fromProject = true } else vm.useUrlSource() },
         )
         if (!f.fromProject) {
@@ -168,7 +184,7 @@ private fun SourceCard(vm: AppViewModel, onZip: () -> Unit) {
                     Modifier.fillMaxWidth().clip(fieldShape).background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)).clickable { open = true }.padding(14.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Text("📁", fontSize = 22.sp)
+                    IconBadge(Ico.Folder)
                     Column(Modifier.weight(1f)) {
                         Text(f.project ?: "Choose a project", style = MaterialTheme.typography.titleSmall)
                         Text(
@@ -176,16 +192,16 @@ private fun SourceCard(vm: AppViewModel, onZip: () -> Unit) {
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    Text("▾", color = MaterialTheme.colorScheme.primary)
+                    Icon(Ico.ChevronDown, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 DropdownMenu(open, { open = false }) {
                     vm.projects.forEach { p -> DropdownMenuItem(text = { Text(p) }, onClick = { vm.useProject(p); open = false }) }
-                    DropdownMenuItem(text = { Text("📦  Import a ZIP…") }, onClick = { open = false; onZip() })
+                    DropdownMenuItem(text = { Text("Import a ZIP…") }, leadingIcon = { Icon(Ico.Archive, null, Modifier.size(18.dp)) }, onClick = { open = false; onZip() })
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SoftButton(if (vm.zipBusy) "Importing…" else "📦 Import ZIP", onZip, enabled = !vm.zipBusy)
-                SoftButton("✏️ Open in IDE", { val p = f.project; if (p != null) { vm.tab = 1; vm.enterProject(p) } }, enabled = f.project != null)
+                SoftButton(if (vm.zipBusy) "Importing…" else "Import ZIP", onZip, enabled = !vm.zipBusy, icon = Ico.Archive)
+                SoftButton("Edit code", { val p = f.project; if (p != null) { vm.tab = 1; vm.enterProject(p) } }, enabled = f.project != null, icon = Ico.Code)
             }
             Hint("ZIP files of static sites and Vite, React, Vue or Angular builds (dist folder) work. Up to 80 MB.")
         }
@@ -196,19 +212,19 @@ private fun SourceCard(vm: AppViewModel, onZip: () -> Unit) {
 private fun IdentityCard(vm: AppViewModel, icon: ImageBitmap?, onLogo: () -> Unit) {
     val f = vm.form
     GlassCard {
-        SectionTitle("🪪", "Identity", "Logo, name and package")
+        SectionTitle(Ico.IdCard, "Identity", "Logo, name and package")
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             Box(
                 Modifier.size(84.dp).clip(RoundedCornerShape(22.dp)).background(MaterialTheme.colorScheme.surfaceVariant).clickable(onClick = onLogo),
                 contentAlignment = Alignment.BottomEnd,
             ) {
                 if (icon != null) Image(icon, null, Modifier.fillMaxSize())
-                Box(Modifier.padding(4.dp).size(26.dp).clip(CircleShape).background(Brand.Violet), contentAlignment = Alignment.Center) {
-                    Text("✂", color = Color.White, fontSize = 13.sp)
+                Box(Modifier.padding(4.dp).size(26.dp).clip(CircleShape).background(Brand.Accent), contentAlignment = Alignment.Center) {
+                    Icon(Ico.Crop, null, Modifier.size(15.dp), tint = Color.White)
                 }
             }
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                SoftButton("🖼 Choose logo", onLogo)
+                SoftButton("Choose logo", onLogo, icon = Ico.Image)
                 if (f.iconUri != null) {
                     Row {
                         TextButton(onClick = { vm.editCurrentIcon() }) { Text("Re-crop") }
@@ -220,7 +236,8 @@ private fun IdentityCard(vm: AppViewModel, icon: ImageBitmap?, onLogo: () -> Uni
         OutlinedTextField(f.name, { vm.onNameChange(it) }, label = { Text("App name") }, singleLine = true, shape = fieldShape, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(
             f.packageName, { vm.onPackageChange(it) }, label = { Text("Package name") }, singleLine = true, shape = fieldShape,
-            supportingText = { Text("Unique id, e.g. com.webapp.example") }, modifier = Modifier.fillMaxWidth(),
+            enabled = vm.editing == null,
+            supportingText = { Text(if (vm.editing == null) "Unique id, e.g. com.webapp.example" else "Locked: changing it would create a different app") }, modifier = Modifier.fillMaxWidth(),
         )
         OutlinedTextField(f.versionName, { f.versionName = it }, label = { Text("Version name") }, singleLine = true, shape = fieldShape, modifier = Modifier.fillMaxWidth())
     }
@@ -230,7 +247,7 @@ private fun IdentityCard(vm: AppViewModel, icon: ImageBitmap?, onLogo: () -> Uni
 private fun AppearanceCard(vm: AppViewModel, onColor: (String) -> Unit) {
     val f = vm.form
     GlassCard {
-        SectionTitle("🎨", "Appearance", "System bars, splash and screen")
+        SectionTitle(Ico.Palette, "Appearance", "System bars, splash and screen")
         ColorField("Status bar color", f.statusBarColor, "Default (system)") { onColor("status") }
         ColorField("Navigation bar color", f.navigationBarColor, "Default (system)") { onColor("nav") }
         SettingRow("Splash screen", "Show logo and name while the page loads", f.splash) { f.splash = it }
@@ -243,27 +260,27 @@ private fun AppearanceCard(vm: AppViewModel, onColor: (String) -> Unit) {
     }
 }
 
-private class Feature(val emoji: String, val title: String, val on: Boolean, val tint: Color, val set: (Boolean) -> Unit)
+private class Feature(val icon: ImageVector, val title: String, val on: Boolean, val set: (Boolean) -> Unit)
 
 @Composable
 private fun FeaturesCard(vm: AppViewModel) {
     val f = vm.form
     GlassCard {
-        SectionTitle("🔐", "Permissions & features", "Declared in the app, asked when a page needs them")
+        SectionTitle(Ico.Shield, "Permissions & features", "Declared in the app, asked when a page needs them")
         val tiles = listOf(
-            Feature("🔔", "Notifications", f.notifications, Brand.Violet) { f.notifications = it },
-            Feature("📥", "Downloads & files", f.downloads, Brand.Cyan) { f.downloads = it },
-            Feature("📷", "Camera", f.camera, Brand.Pink) { f.camera = it },
-            Feature("🎙️", "Microphone", f.microphone, Brand.Amber) { f.microphone = it },
-            Feature("📍", "Location", f.location, Brand.Mint) { f.location = it },
-            Feature("📳", "Vibration", f.vibrate, Brand.Coral) { f.vibrate = it },
+            Feature(Ico.Bell, "Notifications", f.notifications) { f.notifications = it },
+            Feature(Ico.Download, "Downloads & files", f.downloads) { f.downloads = it },
+            Feature(Ico.Camera, "Camera", f.camera) { f.camera = it },
+            Feature(Ico.Mic, "Microphone", f.microphone) { f.microphone = it },
+            Feature(Ico.Pin, "Location", f.location) { f.location = it },
+            Feature(Ico.Vibrate, "Vibration", f.vibrate) { f.vibrate = it },
         )
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val cols = if (maxWidth > 520.dp) 3 else 2
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 tiles.chunked(cols).forEach { row ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        row.forEach { t -> FeatureTile(t.emoji, t.title, t.on, t.set, Modifier.weight(1f), t.tint) }
+                        row.forEach { t -> FeatureTile(t.icon, t.title, t.on, t.set, Modifier.weight(1f)) }
                         repeat(cols - row.size) { Box(Modifier.weight(1f)) }
                     }
                 }
@@ -284,7 +301,7 @@ private fun FeaturesCard(vm: AppViewModel) {
 private fun BehaviorCard(vm: AppViewModel) {
     val f = vm.form
     GlassCard {
-        SectionTitle("⚙️", "Behavior")
+        SectionTitle(Ico.Sliders, "Behavior")
         SettingRow("Pull to refresh", null, f.pullToRefresh) { f.pullToRefresh = it }
         SettingRow("Desktop site", "Request the desktop version of pages", f.desktopMode) { f.desktopMode = it }
         SettingRow("Open other websites in browser", "Links outside the app's own domain leave the app", f.openExternal) { f.openExternal = it }
@@ -297,7 +314,7 @@ private fun BehaviorCard(vm: AppViewModel) {
 private fun AdvancedCard(vm: AppViewModel) {
     val f = vm.form
     GlassCard {
-        SectionTitle("🧪", "Advanced", "Domains, user agent, custom CSS and JavaScript")
+        SectionTitle(Ico.Flask, "Advanced", "Domains, user agent, custom CSS and JavaScript")
         OutlinedTextField(
             f.extraHosts, { f.extraHosts = it }, label = { Text("Extra domains kept inside the app") }, shape = fieldShape, modifier = Modifier.fillMaxWidth(),
             supportingText = { Text("Comma separated, e.g. accounts.example.com") },
@@ -327,7 +344,7 @@ private fun BuildBar(vm: AppViewModel, icon: ImageBitmap?) {
             Text(f.name.ifBlank { "Untitled app" }, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
             Text(f.packageName.ifBlank { "Add a URL or project" }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
         }
-        GradientButton(if (vm.building) "Building" else "Build APK", { vm.build() }, Modifier.width(150.dp), enabled = !vm.building, loading = vm.building)
+        GradientButton(if (vm.building) "Building" else if (vm.editing != null) "Rebuild" else "Build APK", { vm.build() }, Modifier.width(150.dp), enabled = !vm.building, loading = vm.building, icon = Ico.Hammer)
     }
 }
 
@@ -335,10 +352,10 @@ private fun BuildBar(vm: AppViewModel, icon: ImageBitmap?) {
 private fun BuildSheet(vm: AppViewModel, actions: ApkActions) {
     Dialog(onDismissRequest = { if (!vm.building) vm.showBuild = false }) {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Color(0xFF0E0D1F)).padding(18.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Brand.Code).padding(18.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 val failed = vm.log.lastOrNull()?.startsWith("Build failed") == true
                 Text(
-                    if (vm.building) "Building your app…" else if (failed) "Build failed" else "Your app is ready 🎉",
+                    if (vm.building) "Building your app…" else if (failed) "Build failed" else "Your app is ready",
                     color = Color.White, style = MaterialTheme.typography.titleMedium,
                 )
                 if (vm.building) LinearProgressIndicator(Modifier.fillMaxWidth())

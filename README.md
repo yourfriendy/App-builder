@@ -37,6 +37,12 @@ No Android SDK, aapt or Gradle is needed on the phone. The IDE edits **web code*
 - **Code tools:** undo/redo, copy, cut, paste, find and replace, duplicate/delete line, comment toggle, text size.
 - **AI assistant:** add your own Claude, OpenAI, Gemini, OpenRouter, Groq or custom OpenAI-compatible model. Keys are encrypted with the Android Keystore; the open file and file names are sent to the chosen provider.
 
+## Edit and rebuild
+
+In **My APKs**, *Edit & rebuild* reads the settings, icon and bundled files back out of a built APK. The package name is locked and the APK is signed with the same key as before (older keys are kept on the phone), so it installs as an update. *Edit code* opens a bundled project in the Studio.
+
+Icons are from [Lucide](https://lucide.dev) (ISC License).
+
 ## Build it with GitHub Actions
 
 1. Push this repository to GitHub.

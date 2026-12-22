@@ -1,5 +1,8 @@
 package com.webapkbuilder.app.ui
 
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.ui.graphics.vector.ImageVector
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -28,9 +31,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -92,14 +92,17 @@ fun IdeScreen(vm: AppViewModel) {
 }
 
 @Composable
-private fun ActionTile(emoji: String, title: String, subtitle: String, brush: Brush, modifier: Modifier, onClick: () -> Unit) {
+private fun ActionTile(icon: ImageVector, title: String, subtitle: String, tint: Color, modifier: Modifier, onClick: () -> Unit) {
     Column(
-        modifier.clip(RoundedCornerShape(24.dp)).background(brush).clickable(onClick = onClick).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        modifier.clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surface)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(20.dp)).clickable(onClick = onClick).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text(emoji, fontSize = 28.sp)
-        Text(title, style = MaterialTheme.typography.titleMedium, color = Color.White, maxLines = 1)
-        Text(subtitle, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.85f), maxLines = 1)
+        IconBadge(icon, tint = tint, size = 42)
+        Column {
+            Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+        }
     }
 }
 
@@ -112,22 +115,22 @@ private fun ProjectList(vm: AppViewModel) {
     val list = rememberLazyListState()
     Box(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            item { HeroHeader("🧑‍💻", "Studio", "Code, preview and ship web apps") }
+            item { HeroHeader(Ico.Code, "Studio", "Code, preview and ship web apps") }
             item {
                 Column(Modifier.padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        ActionTile("📋", "Paste code", "Preview it instantly", Brush.linearGradient(listOf(Color(0xFF7C5CFF), Color(0xFF4F46E5))), Modifier.weight(1f)) { vm.createFromPaste(clipboardText(ctx)) }
-                        ActionTile("📦", if (vm.zipBusy) "Importing…" else "Import ZIP", "Full web projects", Brush.linearGradient(listOf(Color(0xFF0EA5C6), Color(0xFF2563EB))), Modifier.weight(1f)) {
+                        ActionTile(Ico.Paste, "Paste code", "Preview it instantly", Brand.Accent, Modifier.weight(1f)) { vm.createFromPaste(clipboardText(ctx)) }
+                        ActionTile(Ico.Archive, if (vm.zipBusy) "Importing…" else "Import ZIP", "Full web projects", Brand.Teal, Modifier.weight(1f)) {
                             if (!vm.zipBusy) pickZip.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream"))
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        ActionTile("✨", "Build with AI", "Describe your idea", Brush.linearGradient(listOf(Color(0xFFDB2777), Color(0xFF7C3AED))), Modifier.weight(1f)) {
+                        ActionTile(Ico.Sparkles, "Build with AI", "Describe your idea", Brand.Amber, Modifier.weight(1f)) {
                             vm.createProject(vm.store.uniqueName("ai-app"), ProjectTemplate.BLANK)
                             vm.aiPrompt = "Create a beautiful, mobile friendly app in this single file: "
                             vm.aiOpen = true
                         }
-                        ActionTile("＋", "New project", "Blank or starter", Brush.linearGradient(listOf(Color(0xFF059669), Color(0xFF0D9488))), Modifier.weight(1f)) { creating = true }
+                        ActionTile(Ico.Plus, "New project", "Blank or starter", Brand.Mint, Modifier.weight(1f)) { creating = true }
                     }
                 }
             }
@@ -143,12 +146,12 @@ private fun ProjectList(vm: AppViewModel) {
                                 Text(p, style = MaterialTheme.typography.titleMedium, maxLines = 1)
                                 Hint("Tap to edit")
                             }
-                            TextButton(onClick = { deleting = p }) { Text("🗑") }
+                            IconButton(onClick = { deleting = p }) { Icon(Ico.Trash, "Delete project", Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
                         }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            SoftButton("▶ Preview", { vm.preview(p) }, Modifier.weight(1f))
-                            SoftButton("✏️ Edit", { vm.enterProject(p) }, Modifier.weight(1f))
-                            SoftButton("🚀 Build", { vm.useProject(p); vm.buildStep = 0; vm.tab = 0 }, Modifier.weight(1f))
+                            SoftButton("Preview", { vm.preview(p) }, Modifier.weight(1f), icon = Ico.Play)
+                            SoftButton("Edit", { vm.enterProject(p) }, Modifier.weight(1f), icon = Ico.Pencil)
+                            SoftButton("Build", { vm.useProject(p); vm.buildStep = 0; vm.tab = 0 }, Modifier.weight(1f), icon = Ico.Hammer)
                         }
                     }
                 }
@@ -183,7 +186,7 @@ private fun NewProjectDialog(onDismiss: () -> Unit, onCreate: (String, ProjectTe
     )
 }
 
-private class Tool(val emoji: String, val title: String, val run: () -> Unit)
+private class Tool(val icon: ImageVector, val title: String, val run: () -> Unit)
 
 @Composable
 private fun ToolsDialog(vm: AppViewModel, onFind: () -> Unit, onDismiss: () -> Unit) {
@@ -191,18 +194,18 @@ private fun ToolsDialog(vm: AppViewModel, onFind: () -> Unit, onDismiss: () -> U
     fun selected() = vm.editor.text.substring(vm.editor.selection.min, vm.editor.selection.max)
     var confirmClear by remember { mutableStateOf(false) }
     val tools = listOf(
-        Tool("📄", "Copy all") { copyToClipboard(ctx, vm.editor.text, vm) },
-        Tool("📋", "Paste") { val t = clipboardText(ctx); if (t.isEmpty()) vm.message = "The clipboard is empty" else vm.insertText(t) },
-        Tool("✂️", "Cut") { val s = selected(); if (s.isEmpty()) vm.message = "Select some text first" else { copyToClipboard(ctx, s, vm); vm.insertText("") } },
-        Tool("🗒", "Copy selection") { val s = selected(); if (s.isEmpty()) vm.message = "Select some text first" else copyToClipboard(ctx, s, vm) },
-        Tool("♻️", "Paste over file") { val t = clipboardText(ctx); if (t.isEmpty()) vm.message = "The clipboard is empty" else vm.replaceAllText(t) },
-        Tool("🔲", "Select all") { vm.onEdit(vm.editor.copy(selection = androidx.compose.ui.text.TextRange(0, vm.editor.text.length))) },
-        Tool("🔍", "Find & replace") { onFind() },
-        Tool("⧉", "Duplicate line") { vm.duplicateLine() },
-        Tool("⌫", "Delete line") { vm.deleteLine() },
-        Tool("💬", "Comment") { vm.toggleComment() },
-        Tool("A+", "Bigger text") { vm.fontSize = (vm.fontSize + 1).coerceAtMost(22) },
-        Tool("A−", "Smaller text") { vm.fontSize = (vm.fontSize - 1).coerceAtLeast(9) },
+        Tool(Ico.Copy, "Copy all") { copyToClipboard(ctx, vm.editor.text, vm) },
+        Tool(Ico.Paste, "Paste") { val t = clipboardText(ctx); if (t.isEmpty()) vm.message = "The clipboard is empty" else vm.insertText(t) },
+        Tool(Ico.Scissors, "Cut") { val s = selected(); if (s.isEmpty()) vm.message = "Select some text first" else { copyToClipboard(ctx, s, vm); vm.insertText("") } },
+        Tool(Ico.CopyText, "Copy selection") { val s = selected(); if (s.isEmpty()) vm.message = "Select some text first" else copyToClipboard(ctx, s, vm) },
+        Tool(Ico.Replace, "Paste over file") { val t = clipboardText(ctx); if (t.isEmpty()) vm.message = "The clipboard is empty" else vm.replaceAllText(t) },
+        Tool(Ico.SelectAll, "Select all") { vm.onEdit(vm.editor.copy(selection = androidx.compose.ui.text.TextRange(0, vm.editor.text.length))) },
+        Tool(Ico.Search, "Find & replace") { onFind() },
+        Tool(Ico.Duplicate, "Duplicate line") { vm.duplicateLine() },
+        Tool(Ico.DeleteLine, "Delete line") { vm.deleteLine() },
+        Tool(Ico.Comment, "Comment") { vm.toggleComment() },
+        Tool(Ico.ZoomIn, "Bigger text") { vm.fontSize = (vm.fontSize + 1).coerceAtMost(22) },
+        Tool(Ico.ZoomOut, "Smaller text") { vm.fontSize = (vm.fontSize - 1).coerceAtLeast(9) },
     )
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -217,7 +220,8 @@ private fun ToolsDialog(vm: AppViewModel, onFind: () -> Unit, onDismiss: () -> U
                                     .clickable { t.run(); onDismiss() }.padding(6.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
                             ) {
-                                Text(t.emoji, fontSize = 20.sp)
+                                Icon(t.icon, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
+                                Spacer(Modifier.height(6.dp))
                                 Text(t.title, style = MaterialTheme.typography.labelSmall, maxLines = 1)
                             }
                         }
@@ -250,15 +254,16 @@ private fun FindBar(vm: AppViewModel, focus: FocusRequester, onClose: () -> Unit
 }
 
 @Composable
-private fun ToolbarItem(emoji: String, label: String, modifier: Modifier, highlight: Boolean = false, onClick: () -> Unit) {
+private fun ToolbarItem(icon: ImageVector, label: String, modifier: Modifier, highlight: Boolean = false, onClick: () -> Unit) {
+    val tint = if (highlight) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
     Column(
-        modifier.clip(RoundedCornerShape(16.dp))
+        modifier.clip(RoundedCornerShape(14.dp))
             .background(if (highlight) Brand.action else Brush.linearGradient(listOf(Color.Transparent, Color.Transparent)))
             .clickable(onClick = onClick).padding(vertical = 8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
-        Text(emoji, fontSize = 18.sp, color = if (highlight) Color.White else MaterialTheme.colorScheme.onSurface)
-        Text(label, style = MaterialTheme.typography.labelSmall, color = if (highlight) Color.White else MaterialTheme.colorScheme.onSurface)
+        Icon(icon, null, Modifier.size(21.dp), tint = tint)
+        Text(label, style = MaterialTheme.typography.labelSmall, color = tint)
     }
 }
 
@@ -282,16 +287,16 @@ private fun EditorPane(vm: AppViewModel) {
 
     Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { vm.closeProject() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back to projects") }
+            IconButton(onClick = { vm.closeProject() }) { Icon(Ico.Back, "Back to projects") }
             Column(Modifier.weight(1f).clickable { browse = true }) {
                 Text(project, style = MaterialTheme.typography.titleSmall, maxLines = 1)
                 Text((path ?: "No file") + if (vm.dirty) "  •  unsaved" else "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
             }
-            TextButton(onClick = { vm.undo() }, enabled = vm.undoStack.isNotEmpty()) { Text("↶", fontSize = 20.sp) }
-            TextButton(onClick = { vm.redo() }, enabled = vm.redoStack.isNotEmpty()) { Text("↷", fontSize = 20.sp) }
+            IconButton(onClick = { vm.undo() }, enabled = vm.undoStack.isNotEmpty()) { Icon(Ico.Undo, "Undo", Modifier.size(20.dp)) }
+            IconButton(onClick = { vm.redo() }, enabled = vm.redoStack.isNotEmpty()) { Icon(Ico.Redo, "Redo", Modifier.size(20.dp)) }
             TextButton(onClick = { vm.save() }, enabled = vm.dirty) { Text("Save") }
             Box {
-                IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "More") }
+                IconButton(onClick = { menu = true }) { Icon(Ico.More, "More") }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     DropdownMenuItem(text = { Text("Browse files…") }, onClick = { menu = false; browse = true })
                     DropdownMenuItem(text = { Text("New file…") }, onClick = { menu = false; newFile = true })
@@ -321,17 +326,17 @@ private fun EditorPane(vm: AppViewModel) {
             if (path == null) Text("This project has no files. Open the menu to add one.", Modifier.padding(16.dp))
             else if (!vm.editable) {
                 Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("🗂", fontSize = 40.sp)
+                    IconBadge(Ico.File, size = 56)
                     Text(vm.fileNote, style = MaterialTheme.typography.bodyMedium)
                 }
             } else CodeEditor(vm.editor, path.substringAfterLast('.', ""), { vm.onEdit(it) }, fontSize = vm.fontSize, focus = focus)
         }
         if (canEdit) SymbolBar(vm.editor) { vm.onEdit(it) }
         Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            ToolbarItem("✨", "AI", Modifier.weight(1f)) { vm.aiOpen = true }
-            ToolbarItem("🧰", "Tools", Modifier.weight(1f)) { if (canEdit) tools = true else vm.message = "Open a text file first" }
-            ToolbarItem("▶", "Preview", Modifier.weight(1.4f), highlight = true) { vm.preview(project) }
-            ToolbarItem("🚀", "Build", Modifier.weight(1f)) { vm.buildCurrentProject() }
+            ToolbarItem(Ico.Sparkles, "AI", Modifier.weight(1f)) { vm.aiOpen = true }
+            ToolbarItem(Ico.Tools, "Tools", Modifier.weight(1f)) { if (canEdit) tools = true else vm.message = "Open a text file first" }
+            ToolbarItem(Ico.Play, "Preview", Modifier.weight(1.4f), highlight = true) { vm.preview(project) }
+            ToolbarItem(Ico.Hammer, "Build", Modifier.weight(1f)) { vm.buildCurrentProject() }
         }
     }
 

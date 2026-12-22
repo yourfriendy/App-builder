@@ -59,14 +59,14 @@ fun AiDialog(vm: AppViewModel, onCopy: (String) -> Unit) {
             Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("✨ AI assistant", style = MaterialTheme.typography.titleLarge)
+                        Text("AI assistant", style = MaterialTheme.typography.titleLarge)
                         Hint("Working on ${vm.openPath ?: "no file"}")
                     }
                     TextButton(onClick = { vm.aiOpen = false }) { Text("Done") }
                 }
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     GlassCard {
-                        SectionTitle("🧠", "Model", if (vm.aiModels.isEmpty()) "Add Claude, OpenAI, Gemini, OpenRouter, Groq or your own" else "Tap to choose")
+                        SectionTitle(Ico.Brain, "Model", if (vm.aiModels.isEmpty()) "Add Claude, OpenAI, Gemini, OpenRouter, Groq or your own" else "Tap to choose")
                         vm.aiModels.forEach { m ->
                             val on = vm.currentModel?.id == m.id
                             Row(
@@ -79,7 +79,7 @@ fun AiDialog(vm: AppViewModel, onCopy: (String) -> Unit) {
                                 TextButton(onClick = { vm.removeModel(m.id) }) { Text("Remove") }
                             }
                         }
-                        SoftButton("＋ Add model", { vm.aiFetched = emptyList(); vm.aiError = ""; adding = true }, Modifier.fillMaxWidth())
+                        SoftButton("Add model", { vm.aiFetched = emptyList(); vm.aiError = ""; adding = true }, Modifier.fillMaxWidth(), icon = Ico.Plus)
                     }
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         quickPrompts.forEach { q -> SoftButton(q, { vm.aiPrompt = q }) }
@@ -89,7 +89,7 @@ fun AiDialog(vm: AppViewModel, onCopy: (String) -> Unit) {
                         shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth(),
                     )
                     Hint("The open file and the list of file names are sent to the provider you choose, using your API key.")
-                    GradientButton(if (vm.aiBusy) "Thinking…" else "Send", { vm.askAi() }, enabled = !vm.aiBusy && vm.currentModel != null && vm.aiPrompt.isNotBlank(), loading = vm.aiBusy)
+                    GradientButton(if (vm.aiBusy) "Thinking…" else "Send", { vm.askAi() }, icon = Ico.Sparkles, enabled = !vm.aiBusy && vm.currentModel != null && vm.aiPrompt.isNotBlank(), loading = vm.aiBusy)
                     if (vm.aiBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
                     if (vm.aiError.isNotEmpty()) Text(vm.aiError, color = Brand.Coral, style = MaterialTheme.typography.bodyMedium)
 
@@ -98,12 +98,12 @@ fun AiDialog(vm: AppViewModel, onCopy: (String) -> Unit) {
                         val code = AiClient.codeBlock(reply.text)
                         val sameFile = vm.aiReplyFor == vm.openPath && vm.editable && vm.openPath != null
                         GlassCard(accent = Brand.action) {
-                            SectionTitle("💬", "Reply")
+                            SectionTitle(Ico.Chat, "Reply")
                             if (reply.truncated) Text("The reply was cut off, so it cannot replace your file. Ask for a smaller change.", color = Brand.Amber, style = MaterialTheme.typography.bodySmall)
                             SelectionContainer {
                                 Text(
                                     reply.text, fontFamily = FontFamily.Monospace, fontSize = 12.sp, color = Color(0xFFE6E4FF),
-                                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color(0xFF0E0D1F)).padding(12.dp).heightIn(max = 2000.dp),
+                                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Brand.Code).padding(12.dp).heightIn(max = 2000.dp),
                                 )
                             }
                             if (code != null) {

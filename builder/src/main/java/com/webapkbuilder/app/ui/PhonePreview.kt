@@ -1,5 +1,6 @@
 package com.webapkbuilder.app.ui
 
+import androidx.compose.material3.Icon
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -79,7 +80,7 @@ fun PhonePreview(
                 }
                 if (!fullscreen) {
                     Row(Modifier.fillMaxWidth().background(nav).padding(vertical = 7.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                        Text("◀", color = onNav, fontSize = 9.sp)
+                        Icon(Ico.Back, null, Modifier.size(11.dp), tint = onNav)
                         Box(Modifier.size(9.dp).clip(CircleShape).border(1.2.dp, onNav, CircleShape))
                         Box(Modifier.size(9.dp).clip(RoundedCornerShape(2.dp)).border(1.2.dp, onNav, RoundedCornerShape(2.dp)))
                     }

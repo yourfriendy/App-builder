@@ -1,5 +1,6 @@
 package com.webapkbuilder.app
 
+import com.webapkbuilder.app.ui.Ico
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -18,10 +19,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Build
-import androidx.compose.material.icons.filled.Create
-import androidx.compose.material.icons.filled.List
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -63,7 +60,7 @@ private val tabs = listOf("Build", "Studio", "My APKs")
 
 @Composable
 private fun tabIcon(i: Int) {
-    Icon(when (i) { 0 -> Icons.Default.Build; 1 -> Icons.Default.Create; else -> Icons.Default.List }, tabs[i])
+    Icon(when (i) { 0 -> Ico.Hammer; 1 -> Ico.Code; else -> Ico.Layers }, tabs[i])
 }
 
 @Composable
@@ -85,6 +82,7 @@ private fun AppRoot(vm: AppViewModel) {
             share = { Installer.share(ctx, it) },
             saveAs = { saveTarget = it; saveAs.launch(it.name) },
             delete = { vm.deleteApk(it) },
+            edit = { apk, code -> vm.editApk(apk, code) },
         )
     }
 

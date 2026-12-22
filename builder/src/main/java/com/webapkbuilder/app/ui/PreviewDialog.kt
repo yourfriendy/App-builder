@@ -1,5 +1,8 @@
 package com.webapkbuilder.app.ui
 
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.foundation.layout.size
 import android.annotation.SuppressLint
 import android.webkit.ConsoleMessage
 import android.webkit.MimeTypeMap
@@ -85,9 +88,9 @@ fun PreviewDialog(dir: File, start: String, onClose: () -> Unit, onFixWithAi: (S
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background, contentColor = MaterialTheme.colorScheme.onBackground) {
             Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = onClose) { Text("✕ Close") }
+                    IconButton(onClick = onClose) { Icon(Ico.Close, "Close preview") }
                     Text("Preview", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                    TextButton(onClick = { logs.clear(); reload++ }) { Text("⟳ Reload") }
+                    IconButton(onClick = { logs.clear(); reload++ }) { Icon(Ico.Reload, "Reload") }
                 }
                 PillChoice(listOf(0 to "Phone", 820 to "Tablet", 1280 to "Desktop"), width, { logs.clear(); width = it }, Modifier.padding(horizontal = 12.dp))
                 Box(Modifier.weight(1f).fillMaxWidth().padding(top = 8.dp)) {
@@ -138,15 +141,15 @@ fun PreviewDialog(dir: File, start: String, onClose: () -> Unit, onFixWithAi: (S
                 ) {
                     Text("Console (${logs.size})", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
                     if (errors > 0) Text("$errors error(s)  ", color = Brand.Coral, style = MaterialTheme.typography.labelLarge)
-                    Text(if (console) "▾" else "▴", color = MaterialTheme.colorScheme.primary)
+                    Icon(if (console) Ico.ChevronDown else Ico.ChevronUp, null, Modifier.size(20.dp))
                 }
                 if (console) {
-                    Column(Modifier.fillMaxWidth().background(Color(0xFF0E0D1F))) {
+                    Column(Modifier.fillMaxWidth().background(Brand.Code)) {
                         LazyColumn(Modifier.fillMaxWidth().heightIn(max = 200.dp).padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             if (logs.isEmpty()) items(listOf("Nothing logged yet.")) { Text(it, color = Brand.Mint, fontSize = 12.sp) }
                             items(logs.toList()) { Text(it.text, color = if (it.error) Brand.Coral else Brand.Mint, fontSize = 12.sp, fontFamily = FontFamily.Monospace) }
                         }
-                        if (errors > 0) TextButton(onClick = { onFixWithAi(logs.filter { it.error }.takeLast(8).joinToString("\n") { it.text }) }) { Text("✨ Fix with AI", color = Brand.Cyan) }
+                        if (errors > 0) TextButton(onClick = { onFixWithAi(logs.filter { it.error }.takeLast(8).joinToString("\n") { it.text }) }) { Text("Fix with AI", color = Brand.Teal) }
                     }
                 }
             }

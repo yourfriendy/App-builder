@@ -17,43 +17,44 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
+/** A restrained palette: one indigo accent, soft status colors, neutral surfaces. */
 object Brand {
-    val Violet = Color(0xFF7C5CFF)
-    val Indigo = Color(0xFF4F46E5)
-    val Cyan = Color(0xFF22D3EE)
-    val Pink = Color(0xFFF472B6)
-    val Amber = Color(0xFFFBBF24)
-    val Mint = Color(0xFF34D399)
-    val Coral = Color(0xFFFB7185)
+    val Accent = Color(0xFF6E74E8)
+    val AccentDeep = Color(0xFF585DCE)
+    val Teal = Color(0xFF58AFA8)
+    val Amber = Color(0xFFD3A45C)
+    val Mint = Color(0xFF6DBE95)
+    val Coral = Color(0xFFDC7A80)
+    val Code = Color(0xFF101217)
 
-    val hero = Brush.linearGradient(listOf(Color(0xFF6D4CFF), Color(0xFF4F46E5), Color(0xFF0EA5C6)))
-    val action = Brush.horizontalGradient(listOf(Color(0xFF7C5CFF), Color(0xFF4F9CF9), Color(0xFF22D3EE)))
+    val hero = Brush.linearGradient(listOf(Color(0xFF6E74E8), Color(0xFF4B50B0)))
+    val action = Brush.verticalGradient(listOf(Color(0xFF7378EA), Color(0xFF5C61D2)))
 }
 
 private val Light = lightColorScheme(
-    primary = Color(0xFF5B4BDB), onPrimary = Color.White,
-    primaryContainer = Color(0xFFE6E1FF), onPrimaryContainer = Color(0xFF1D1160),
-    secondary = Color(0xFF0B8FB0), tertiary = Color(0xFFDB3F8E),
-    background = Color(0xFFF5F3FF), onBackground = Color(0xFF16142B),
-    surface = Color(0xFFFFFFFF), onSurface = Color(0xFF16142B),
-    surfaceVariant = Color(0xFFEDEAFB), onSurfaceVariant = Color(0xFF5C5878),
-    outline = Color(0xFFD3CEF0), outlineVariant = Color(0xFFE5E1F8),
-    surfaceContainer = Color(0xFFF0EDFF), surfaceContainerHigh = Color(0xFFEAE6FF),
+    primary = Color(0xFF5258C9), onPrimary = Color.White,
+    primaryContainer = Color(0xFFE7E8FA), onPrimaryContainer = Color(0xFF23276B),
+    secondary = Color(0xFF2F807A), tertiary = Color(0xFF8A6A2E),
+    background = Color(0xFFF6F6F8), onBackground = Color(0xFF17181D),
+    surface = Color(0xFFFFFFFF), onSurface = Color(0xFF17181D),
+    surfaceVariant = Color(0xFFEFF0F3), onSurfaceVariant = Color(0xFF62656F),
+    outline = Color(0xFFC9CBD3), outlineVariant = Color(0xFFE4E5EA),
+    surfaceContainer = Color(0xFFF1F2F5), surfaceContainerHigh = Color(0xFFFFFFFF),
 )
 
 private val Dark = darkColorScheme(
-    primary = Color(0xFFA899FF), onPrimary = Color(0xFF1B1140),
-    primaryContainer = Color(0xFF3A2F8F), onPrimaryContainer = Color(0xFFE6E1FF),
-    secondary = Color(0xFF4DD8F0), tertiary = Color(0xFFF58BC2),
-    background = Color(0xFF0A0917), onBackground = Color(0xFFEDEBFF),
-    surface = Color(0xFF14122B), onSurface = Color(0xFFEDEBFF),
-    surfaceVariant = Color(0xFF211E42), onSurfaceVariant = Color(0xFFABA7CC),
-    outline = Color(0xFF3B3769), outlineVariant = Color(0xFF2A2755),
-    surfaceContainer = Color(0xFF1A1736), surfaceContainerHigh = Color(0xFF221F46),
+    primary = Color(0xFF9BA0F5), onPrimary = Color(0xFF14173F),
+    primaryContainer = Color(0xFF2A2D52), onPrimaryContainer = Color(0xFFE0E2FF),
+    secondary = Color(0xFF7CC8C1), tertiary = Color(0xFFDDB97C),
+    background = Color(0xFF0E0F12), onBackground = Color(0xFFECEDF1),
+    surface = Color(0xFF16181D), onSurface = Color(0xFFECEDF1),
+    surfaceVariant = Color(0xFF1F2127), onSurfaceVariant = Color(0xFF9DA0AB),
+    outline = Color(0xFF3A3D47), outlineVariant = Color(0xFF262930),
+    surfaceContainer = Color(0xFF1A1C22), surfaceContainerHigh = Color(0xFF1F2127),
 )
 
 private val AppTypography = Typography(
-    headlineMedium = TextStyle(fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.5).sp),
+    headlineMedium = TextStyle(fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.6).sp),
     titleLarge = TextStyle(fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.2).sp),
     titleMedium = TextStyle(fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold),
     titleSmall = TextStyle(fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold),
@@ -65,8 +66,8 @@ private val AppTypography = Typography(
 )
 
 private val AppShapes = Shapes(
-    extraSmall = RoundedCornerShape(8.dp), small = RoundedCornerShape(12.dp), medium = RoundedCornerShape(18.dp),
-    large = RoundedCornerShape(24.dp), extraLarge = RoundedCornerShape(32.dp),
+    extraSmall = RoundedCornerShape(6.dp), small = RoundedCornerShape(10.dp), medium = RoundedCornerShape(14.dp),
+    large = RoundedCornerShape(20.dp), extraLarge = RoundedCornerShape(24.dp),
 )
 
 @Composable

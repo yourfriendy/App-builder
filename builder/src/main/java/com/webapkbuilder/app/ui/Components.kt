@@ -1,13 +1,7 @@
 package com.webapkbuilder.app.ui
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -20,21 +14,20 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -51,53 +44,46 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 
-/** Whole-screen backdrop: soft color glows behind the content. */
+/** Whole-screen backdrop: a neutral background with one very soft glow at the top. */
 @Composable
 fun AppBackdrop(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    val bg = MaterialTheme.colorScheme.background
     val dark = isSystemInDarkTheme()
     Box(
         modifier
-            .background(bg)
+            .background(MaterialTheme.colorScheme.background)
             .drawBehind {
-                val a = if (dark) 0.22f else 0.16f
-                drawCircle(Brush.radialGradient(listOf(Brand.Violet.copy(alpha = a), Color.Transparent), Offset(size.width * 0.95f, size.height * 0.08f), size.minDimension * 0.9f), size.minDimension * 0.9f, Offset(size.width * 0.95f, size.height * 0.08f))
-                drawCircle(Brush.radialGradient(listOf(Brand.Cyan.copy(alpha = a * 0.8f), Color.Transparent), Offset(size.width * 0.05f, size.height * 0.85f), size.minDimension * 0.8f), size.minDimension * 0.8f, Offset(size.width * 0.05f, size.height * 0.85f))
+                val center = Offset(size.width * 0.8f, 0f)
+                val radius = size.width * 0.9f
+                drawCircle(Brush.radialGradient(listOf(Brand.Accent.copy(alpha = if (dark) 0.13f else 0.09f), Color.Transparent), center, radius), radius, center)
             },
     ) { content() }
 }
 
-/** Gradient banner with a slowly moving highlight. Draws behind the status bar. */
+/** A square, softly tinted container for an icon. */
 @Composable
-fun HeroHeader(emoji: String, title: String, subtitle: String, modifier: Modifier = Modifier, trailing: (@Composable () -> Unit)? = null) {
-    val t = rememberInfiniteTransition(label = "hero")
-    val shift by t.animateFloat(0f, 1f, infiniteRepeatable(tween(7000, easing = LinearEasing), RepeatMode.Reverse), label = "shift")
+fun IconBadge(icon: ImageVector, modifier: Modifier = Modifier, tint: Color = MaterialTheme.colorScheme.primary, size: Int = 40) {
     Box(
-        modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(bottomStart = 32.dp, bottomEnd = 32.dp))
-            .background(Brand.hero)
-            .drawBehind {
-                val c = Offset(size.width * (0.15f + 0.7f * shift), size.height * 0.2f)
-                drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.28f), Color.Transparent), c, size.width * 0.5f), size.width * 0.5f, c)
-            }
-            .statusBarsPadding()
-            .padding(horizontal = 20.dp, vertical = 18.dp),
+        modifier.size(size.dp).clip(RoundedCornerShape((size * 0.3f).dp)).background(tint.copy(alpha = 0.13f)),
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon, null, Modifier.size((size * 0.52f).dp), tint = tint) }
+}
+
+/** Large screen title. */
+@Composable
+fun HeroHeader(icon: ImageVector, title: String, subtitle: String, modifier: Modifier = Modifier) {
+    Row(
+        modifier.fillMaxWidth().statusBarsPadding().padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            Box(Modifier.size(52.dp).clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = 0.2f)), contentAlignment = Alignment.Center) {
-                Text(emoji, fontSize = 26.sp)
-            }
-            Column(Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.titleLarge, color = Color.White)
-                Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.85f))
-            }
-            trailing?.invoke()
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onBackground)
+            Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Box(Modifier.size(48.dp).clip(RoundedCornerShape(15.dp)).background(Brand.hero), contentAlignment = Alignment.Center) {
+            Icon(icon, null, Modifier.size(24.dp), tint = Color.White)
         }
     }
 }
@@ -107,20 +93,19 @@ fun GlassCard(modifier: Modifier = Modifier, accent: Brush? = null, content: @Co
     val c = MaterialTheme.colorScheme
     Surface(
         modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(26.dp),
-        color = c.surface.copy(alpha = 0.86f),
+        shape = RoundedCornerShape(20.dp),
+        color = c.surface,
         contentColor = c.onSurface,
-        border = BorderStroke(1.dp, accent ?: Brush.linearGradient(listOf(c.outline.copy(alpha = 0.9f), c.outlineVariant.copy(alpha = 0.4f)))),
-        tonalElevation = 0.dp,
+        border = if (accent != null) BorderStroke(1.dp, accent) else BorderStroke(1.dp, c.outlineVariant),
     ) {
-        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp), content = content)
     }
 }
 
 @Composable
-fun SectionTitle(emoji: String, title: String, subtitle: String? = null) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Box(Modifier.size(34.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) { Text(emoji, fontSize = 17.sp) }
+fun SectionTitle(icon: ImageVector, title: String, subtitle: String? = null) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        IconBadge(icon, size = 36)
         Column {
             Text(title, style = MaterialTheme.typography.titleMedium)
             if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -128,24 +113,24 @@ fun SectionTitle(emoji: String, title: String, subtitle: String? = null) {
     }
 }
 
-/** A tappable tile for a feature/permission: icon and check on top, label below so words never break. */
+/** A tappable tile for a feature/permission: icon and check on top, label below. */
 @Composable
-fun FeatureTile(emoji: String, title: String, checked: Boolean, onToggle: (Boolean) -> Unit, modifier: Modifier = Modifier, tint: Color = Brand.Violet) {
+fun FeatureTile(icon: ImageVector, title: String, checked: Boolean, onToggle: (Boolean) -> Unit, modifier: Modifier = Modifier) {
     val c = MaterialTheme.colorScheme
-    val bg by animateColorAsState(if (checked) tint.copy(alpha = 0.16f) else c.surfaceVariant.copy(alpha = 0.55f), label = "tileBg")
-    val border by animateColorAsState(if (checked) tint else Color.Transparent, label = "tileBorder")
+    val bg by animateColorAsState(if (checked) c.primary.copy(alpha = 0.10f) else Color.Transparent, label = "tileBg")
+    val border by animateColorAsState(if (checked) c.primary.copy(alpha = 0.65f) else c.outlineVariant, label = "tileBorder")
     Column(
-        modifier.clip(RoundedCornerShape(22.dp)).background(bg).border(1.5.dp, border, RoundedCornerShape(22.dp))
+        modifier.clip(RoundedCornerShape(16.dp)).background(bg).border(1.dp, border, RoundedCornerShape(16.dp))
             .clickable { onToggle(!checked) }.padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-            Box(Modifier.size(40.dp).clip(RoundedCornerShape(13.dp)).background(if (checked) tint.copy(alpha = 0.28f) else c.outlineVariant), contentAlignment = Alignment.Center) { Text(emoji, fontSize = 20.sp) }
-            Box(Modifier.size(22.dp).clip(CircleShape).background(if (checked) tint else Color.Transparent).border(1.5.dp, if (checked) tint else c.outline, CircleShape), contentAlignment = Alignment.Center) {
-                if (checked) Text("✓", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Icon(icon, null, Modifier.size(24.dp), tint = if (checked) c.primary else c.onSurfaceVariant)
+            Box(Modifier.size(20.dp).clip(CircleShape).background(if (checked) c.primary else Color.Transparent).border(1.5.dp, if (checked) c.primary else c.outline, CircleShape), contentAlignment = Alignment.Center) {
+                if (checked) Icon(Ico.Check, null, Modifier.size(13.dp), tint = c.onPrimary)
             }
         }
-        Text(title, style = MaterialTheme.typography.titleSmall, color = c.onSurface, maxLines = 1)
+        Text(title, style = MaterialTheme.typography.titleSmall, color = if (checked) c.onSurface else c.onSurfaceVariant, maxLines = 1)
     }
 }
 
@@ -158,52 +143,63 @@ fun StatusScrim(visible: Boolean, modifier: Modifier = Modifier) {
 
 @Composable
 fun SettingRow(title: String, subtitle: String? = null, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { onChange(!checked) }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { onChange(!checked) }.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
             if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Switch(checked, onChange, colors = SwitchDefaults.colors(checkedTrackColor = Brand.Violet))
+        Switch(checked, onChange, colors = SwitchDefaults.colors(checkedTrackColor = Brand.Accent, checkedThumbColor = Color.White))
     }
 }
 
+/** The primary action button. */
 @Composable
-fun GradientButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, loading: Boolean = false, brush: Brush = Brand.action) {
+fun GradientButton(
+    text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, loading: Boolean = false,
+    icon: ImageVector? = null,
+) {
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (pressed) 0.97f else 1f, label = "press")
+    val scale by animateFloatAsState(if (pressed) 0.975f else 1f, label = "press")
     Box(
-        modifier.fillMaxWidth().height(58.dp).graphicsLayer { scaleX = scale; scaleY = scale; alpha = if (enabled) 1f else 0.55f }
-            .clip(RoundedCornerShape(20.dp)).background(brush)
+        modifier.fillMaxWidth().height(52.dp).graphicsLayer { scaleX = scale; scaleY = scale; alpha = if (enabled) 1f else 0.5f }
+            .clip(RoundedCornerShape(15.dp)).background(Brand.action)
             .clickable(interactionSource = source, indication = null, enabled = enabled && !loading, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (loading) CircularProgressIndicator(Modifier.size(20.dp), color = Color.White, strokeWidth = 2.5.dp)
-            Text(text, color = Color.White, style = MaterialTheme.typography.titleMedium)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+            if (loading) CircularProgressIndicator(Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
+            else if (icon != null) Icon(icon, null, Modifier.size(19.dp), tint = Color.White)
+            Text(text, color = Color.White, style = MaterialTheme.typography.titleSmall, maxLines = 1)
         }
     }
 }
 
+/** Secondary button: quiet, outlined. */
 @Composable
-fun SoftButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
-    Box(
-        modifier.height(44.dp).clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (enabled) 1f else 0.5f))
-            .clickable(enabled = enabled, onClick = onClick).padding(horizontal = 16.dp),
-        contentAlignment = Alignment.Center,
-    ) { Text(text, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimaryContainer) }
+fun SoftButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, icon: ImageVector? = null) {
+    val c = MaterialTheme.colorScheme
+    Row(
+        modifier.height(44.dp).graphicsLayer { alpha = if (enabled) 1f else 0.45f }.clip(RoundedCornerShape(13.dp))
+            .background(c.surfaceVariant).border(1.dp, c.outlineVariant, RoundedCornerShape(13.dp))
+            .clickable(enabled = enabled, onClick = onClick).padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+    ) {
+        if (icon != null) Icon(icon, null, Modifier.size(18.dp), tint = c.primary)
+        if (text.isNotEmpty()) Text(text, style = MaterialTheme.typography.labelLarge, color = c.onSurface, maxLines = 1)
+    }
 }
 
-/** Pill-shaped single choice selector. */
+/** Segmented single choice selector. */
 @Composable
 fun <T> PillChoice(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit, modifier: Modifier = Modifier) {
     val c = MaterialTheme.colorScheme
-    Row(modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(c.surfaceVariant.copy(alpha = 0.7f)).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+    Row(modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.surfaceVariant).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         options.forEach { (value, label) ->
             val on = value == selected
-            val bg by animateColorAsState(if (on) c.primary else Color.Transparent, label = "pill")
-            Box(Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(16.dp)).background(bg).clickable { onSelect(value) }, contentAlignment = Alignment.Center) {
-                Text(label, style = MaterialTheme.typography.labelLarge, color = if (on) c.onPrimary else c.onSurfaceVariant)
+            val bg by animateColorAsState(if (on) c.primaryContainer else Color.Transparent, label = "pill")
+            Box(Modifier.weight(1f).height(36.dp).clip(RoundedCornerShape(11.dp)).background(bg).clickable { onSelect(value) }, contentAlignment = Alignment.Center) {
+                Text(label, style = MaterialTheme.typography.labelLarge, color = if (on) c.onPrimaryContainer else c.onSurfaceVariant, maxLines = 1)
             }
         }
     }
@@ -213,7 +209,7 @@ fun <T> PillChoice(options: List<Pair<T, String>>, selected: T, onSelect: (T) ->
 fun ChipRow(options: List<Pair<String, String>>, selected: String, onSelect: (String) -> Unit) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         options.forEach { (k, label) ->
-            FilterChip(selected == k, { onSelect(k) }, { Text(label) }, shape = RoundedCornerShape(14.dp),
+            FilterChip(selected == k, { onSelect(k) }, { Text(label) }, shape = RoundedCornerShape(11.dp),
                 colors = FilterChipDefaults.filterChipColors(selectedContainerColor = MaterialTheme.colorScheme.primaryContainer))
         }
     }
@@ -221,9 +217,3 @@ fun ChipRow(options: List<Pair<String, String>>, selected: String, onSelect: (St
 
 @Composable
 fun Hint(text: String) = Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-
-@Composable
-fun Gap(h: Dp) = Spacer(Modifier.height(h))
-
-@Composable
-fun HGap(w: Dp) = Spacer(Modifier.width(w))

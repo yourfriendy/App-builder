@@ -18,6 +18,9 @@ import java.util.TimeZone
 
 /** A signing identity: RSA private key + self-signed certificate. Pure JDK, works on Android too. */
 class KeyMaterial(val privateKey: PrivateKey, val certificate: X509Certificate) {
+    /** SHA-256 of the certificate, the identity Android compares when an app is updated. */
+    fun fingerprint(): String = sha256Hex(certificate.encoded)
+
     /** Portable single-file format used for on-disk storage and export/import. */
     fun encode(): ByteArray {
         val bos = ByteArrayOutputStream()
@@ -80,3 +83,6 @@ object CertGen {
     private fun tlv(tag: Int, content: ByteArray) = byteArrayOf(tag.toByte()) + len(content.size) + content
     private fun seq(vararg parts: ByteArray) = tlv(0x30, parts.fold(ByteArray(0)) { a, b -> a + b })
 }
+
+internal fun sha256Hex(bytes: ByteArray): String =
+    java.security.MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }

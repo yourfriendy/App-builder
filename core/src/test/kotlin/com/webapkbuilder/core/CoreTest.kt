@@ -149,6 +149,23 @@ class CoreTest {
         assertTrue(j.contains("\"navigationBarColor\":\"#112233\"") && j.contains("\"secure\":true") && j.contains("\"askDownloadLocation\":false") && j.contains("\"splash\":true"))
     }
 
+    @Test fun builtAppCanBeReadBackAndKeepsItsSigner() {
+        val key = CertGen.generate()
+        val req = BuildRequest(
+            packageName = "com.webapp.edit", label = "Edit Me", config = WebAppConfig(mode = "local", name = "Edit Me"),
+            localFiles = mapOf("index.html" to "<h1>v1</h1>".toByteArray(), "js/a.js" to "1".toByteArray()),
+        )
+        val dir = File.createTempFile("apk", "").apply { delete(); mkdirs() }
+        val out = File(dir, "s.apk")
+        ApkSigning.sign(File(dir, "u.apk").apply { writeBytes(ApkPatcher.patch(template, req)) }, out, key)
+        val c = ApkInspector.read(out.readBytes())
+        assertTrue(c.configJson!!.contains("\"mode\":\"local\""))
+        assertEquals(setOf("index.html", "js/a.js"), c.www.keys)
+        assertTrue(c.icon != null)
+        assertEquals(key.fingerprint(), ApkSigning.signerFingerprint(out))
+        assertFalse(key.fingerprint() == CertGen.generate().fingerprint())
+    }
+
     private fun permissionsOf(apk: ByteArray): Set<String> {
         // use aapt-independent check: count uses-permission elements through the raw chunk walk
         val m = ApkZip.read(apk).first { it.name == "AndroidManifest.xml" }.data

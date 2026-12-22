@@ -86,15 +86,15 @@ You are working on **App-builder**. File types here: .md x8, .py x2. This file t
 
 ## 8. Auto-generated map (do not edit)
 <!-- AUTO:START (rewritten by `python3 brain/brain.py index`; keep this block small) -->
-_2026-12-22: 82 files, 9,241 lines, 266 symbols. Biggest areas:_
+_2026-12-22: 85 files, 9,639 lines, 280 symbols. Biggest areas:_
 
 | Area | Files | Lines |
 |---|---:|---:|
-| `builder` | 28 | 3,584 |
+| `builder` | 30 | 3,886 |
 | `brain` | 7 | 2,126 |
 | `template` | 12 | 1,301 |
-| `core` | 10 | 897 |
-| `(root)` | 12 | 874 |
+| `core` | 11 | 949 |
+| `(root)` | 12 | 918 |
 | `.github` | 2 | 160 |
 | `cli` | 2 | 131 |
 | `.claude` | 3 | 97 |
