@@ -2,8 +2,13 @@ package com.webapkbuilder.app.ui
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -25,6 +30,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -47,6 +53,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import com.webapkbuilder.app.AppViewModel
 import com.webapkbuilder.app.IconRenderer
 import kotlinx.coroutines.Dispatchers
@@ -75,31 +82,49 @@ fun BuildScreen(vm: AppViewModel, actions: ApkActions) {
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth >= 760.dp
-        if (wide) {
-            Row(Modifier.fillMaxSize()) {
-                Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState())) {
-                    HeroHeader("🚀", "Build an app", "Any website or web project becomes a signed APK")
-                    FormColumn(vm, icon, onZip, onLogo, onColor)
+        Column(Modifier.fillMaxSize()) {
+            Row(Modifier.weight(1f).fillMaxWidth()) {
+                val scroll = remember(vm.buildStep) { ScrollState(0) }
+                Box(Modifier.weight(1f).fillMaxHeight()) {
+                    Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
+                        HeroHeader("🚀", "Build an app", "Turn a website or project into an APK")
+                        PillChoice(
+                            listOf(0 to "App", 1 to "Design", 2 to "Features", 3 to "More"), vm.buildStep, { vm.buildStep = it },
+                            Modifier.padding(start = 14.dp, end = 14.dp, top = 14.dp),
+                        )
+                        AnimatedContent(
+                            targetState = vm.buildStep,
+                            transitionSpec = {
+                                val dir = if (targetState > initialState) 1 else -1
+                                (fadeIn() + slideInHorizontally { dir * it / 8 }) togetherWith fadeOut()
+                            },
+                            label = "step",
+                        ) { step ->
+                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                                when (step) {
+                                    0 -> { SourceCard(vm, onZip); IdentityCard(vm, icon, onLogo) }
+                                    1 -> {
+                                        if (!wide) PreviewCard(vm, icon, Modifier.fillMaxWidth(0.56f).align(Alignment.CenterHorizontally))
+                                        AppearanceCard(vm, onColor)
+                                    }
+                                    2 -> { FeaturesCard(vm); BehaviorCard(vm) }
+                                    else -> AdvancedCard(vm)
+                                }
+                            }
+                        }
+                    }
+                    StatusScrim(scroll.value > 30)
                 }
-                Column(
-                    Modifier.width(340.dp).fillMaxHeight().statusBarsPadding().verticalScroll(rememberScrollState()).padding(top = 20.dp, end = 20.dp, bottom = 20.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    PreviewCard(vm, icon, Modifier.fillMaxWidth(0.62f).align(Alignment.CenterHorizontally))
-                    BuildSection(vm, actions)
+                if (wide) {
+                    Column(Modifier.width(320.dp).fillMaxHeight().statusBarsPadding().verticalScroll(rememberScrollState()).padding(20.dp)) {
+                        PreviewCard(vm, icon, Modifier.fillMaxWidth())
+                    }
                 }
             }
-        } else {
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                HeroHeader("🚀", "Build an app", "Any website or web project becomes a signed APK")
-                Column(Modifier.fillMaxWidth().padding(top = 14.dp)) {
-                    PreviewCard(vm, icon, Modifier.fillMaxWidth(0.5f).align(Alignment.CenterHorizontally))
-                }
-                FormColumn(vm, icon, onZip, onLogo, onColor)
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) { BuildSection(vm, actions) }
-            }
+            BuildBar(vm, icon)
         }
     }
+    if (vm.showBuild) BuildSheet(vm, actions)
 
     colorTarget?.let { target ->
         val title = when (target) { "status" -> "Status bar color"; "nav" -> "Navigation bar color"; else -> "Splash background" }
@@ -113,18 +138,6 @@ fun BuildScreen(vm: AppViewModel, actions: ApkActions) {
         }, fromIcon = { vm.iconColor() })
     }
     vm.cropSource?.let { bmp -> CropDialog(bmp, { vm.cropSource = null }, { vm.setIconBitmap(it) }) }
-}
-
-@Composable
-private fun FormColumn(vm: AppViewModel, icon: ImageBitmap?, onZip: () -> Unit, onLogo: () -> Unit, onColor: (String) -> Unit) {
-    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        SourceCard(vm, onZip)
-        IdentityCard(vm, icon, onLogo)
-        AppearanceCard(vm, onColor)
-        FeaturesCard(vm)
-        BehaviorCard(vm)
-        AdvancedCard(vm)
-    }
 }
 
 @Composable
@@ -283,40 +296,57 @@ private fun BehaviorCard(vm: AppViewModel) {
 @Composable
 private fun AdvancedCard(vm: AppViewModel) {
     val f = vm.form
-    var open by remember { mutableStateOf(false) }
     GlassCard {
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { open = !open }, verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(1f)) { SectionTitle("🧪", "Advanced", "Domains, user agent, custom CSS and JavaScript") }
-            Text(if (open) "▴" else "▾", color = MaterialTheme.colorScheme.primary)
+        SectionTitle("🧪", "Advanced", "Domains, user agent, custom CSS and JavaScript")
+        OutlinedTextField(
+            f.extraHosts, { f.extraHosts = it }, label = { Text("Extra domains kept inside the app") }, shape = fieldShape, modifier = Modifier.fillMaxWidth(),
+            supportingText = { Text("Comma separated, e.g. accounts.example.com") },
+        )
+        OutlinedTextField(f.userAgent, { f.userAgent = it }, label = { Text("Custom user agent") }, shape = fieldShape, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(
+            f.injectCss, { f.injectCss = it }, label = { Text("Custom CSS (every page)") }, minLines = 4, shape = fieldShape,
+            textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace), modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedTextField(
+            f.injectJs, { f.injectJs = it }, label = { Text("Custom JavaScript (after load)") }, minLines = 4, shape = fieldShape,
+            textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace), modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+/** Always-visible bar: what you are about to build, and the button. */
+@Composable
+private fun BuildBar(vm: AppViewModel, icon: ImageBitmap?) {
+    val f = vm.form
+    Row(
+        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        if (icon != null) Image(icon, null, Modifier.size(46.dp).clip(RoundedCornerShape(13.dp)))
+        Column(Modifier.weight(1f)) {
+            Text(f.name.ifBlank { "Untitled app" }, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
+            Text(f.packageName.ifBlank { "Add a URL or project" }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
         }
-        AnimatedVisibility(open) {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(
-                    f.extraHosts, { f.extraHosts = it }, label = { Text("Extra domains kept inside the app") }, shape = fieldShape, modifier = Modifier.fillMaxWidth(),
-                    supportingText = { Text("Comma separated, e.g. accounts.example.com") },
-                )
-                OutlinedTextField(f.userAgent, { f.userAgent = it }, label = { Text("Custom user agent") }, shape = fieldShape, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(
-                    f.injectCss, { f.injectCss = it }, label = { Text("Custom CSS (every page)") }, minLines = 3, shape = fieldShape,
-                    textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace), modifier = Modifier.fillMaxWidth(),
-                )
-                OutlinedTextField(
-                    f.injectJs, { f.injectJs = it }, label = { Text("Custom JavaScript (after load)") }, minLines = 3, shape = fieldShape,
-                    textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace), modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        }
+        GradientButton(if (vm.building) "Building" else "Build APK", { vm.build() }, Modifier.width(150.dp), enabled = !vm.building, loading = vm.building)
     }
 }
 
 @Composable
-private fun BuildSection(vm: AppViewModel, actions: ApkActions) {
-    GradientButton(if (vm.building) "Building…" else "🚀  Build APK", { vm.build() }, enabled = !vm.building, loading = vm.building)
-    if (vm.log.isNotEmpty()) {
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Color(0xFF0E0D1F)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            vm.log.forEach { Text("› $it", color = if (it.startsWith("Build failed")) Brand.Coral else Brand.Mint, fontSize = 12.sp, fontFamily = FontFamily.Monospace) }
+private fun BuildSheet(vm: AppViewModel, actions: ApkActions) {
+    Dialog(onDismissRequest = { if (!vm.building) vm.showBuild = false }) {
+        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Color(0xFF0E0D1F)).padding(18.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                val failed = vm.log.lastOrNull()?.startsWith("Build failed") == true
+                Text(
+                    if (vm.building) "Building your app…" else if (failed) "Build failed" else "Your app is ready 🎉",
+                    color = Color.White, style = MaterialTheme.typography.titleMedium,
+                )
+                if (vm.building) LinearProgressIndicator(Modifier.fillMaxWidth())
+                vm.log.forEach { Text("› $it", color = if (it.startsWith("Build failed")) Brand.Coral else Brand.Mint, fontSize = 12.sp, fontFamily = FontFamily.Monospace) }
+            }
+            val result = vm.result
+            if (result != null) ApkCard(result, ApkActions(actions.install, actions.share, actions.saveAs, null))
+            if (!vm.building) SoftButton("Close", { vm.showBuild = false }, Modifier.fillMaxWidth())
         }
     }
-    val result = vm.result
-    if (result != null) ApkCard(result, actions)
 }

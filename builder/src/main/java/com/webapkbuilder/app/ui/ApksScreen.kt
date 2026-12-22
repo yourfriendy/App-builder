@@ -13,11 +13,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -64,8 +64,8 @@ fun ApkCard(apk: ApkInfo, actions: ApkActions) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SoftButton("Share", { actions.share(apk.file) }, Modifier.weight(1f))
             SoftButton("Save as…", { actions.saveAs(apk.file) }, Modifier.weight(1f))
+            if (actions.delete != null) SoftButton("🗑", { confirmDelete = true })
         }
-        if (actions.delete != null) TextButton(onClick = { confirmDelete = true }) { Text("Delete", color = Brand.Coral) }
     }
     if (confirmDelete) ConfirmDialog("Delete APK?", apk.file.name, "Delete", { confirmDelete = false }) { actions.delete?.invoke(apk.file) }
 }
@@ -74,7 +74,9 @@ fun ApkCard(apk: ApkInfo, actions: ApkActions) {
 fun ApksScreen(vm: AppViewModel, actions: ApkActions, onExportKey: () -> Unit, onImportKey: () -> Unit) {
     LaunchedEffect(Unit) { vm.refreshApks() }
     var confirmImport by remember { mutableStateOf(false) }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    val list = rememberLazyListState()
+    Box(Modifier.fillMaxSize()) {
+    LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item { HeroHeader("📦", "My APKs", "${vm.apks.size} app(s) built on this phone") }
         item { Box(Modifier.padding(horizontal = 14.dp)) { UpdateCard(vm) } }
         if (vm.apks.isEmpty()) item {
@@ -99,6 +101,8 @@ fun ApksScreen(vm: AppViewModel, actions: ApkActions, onExportKey: () -> Unit, o
                 }
             }
         }
+    }
+    StatusScrim(list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 30)
     }
     if (confirmImport) ConfirmDialog(
         "Replace signing key?", "Apps you build afterwards use the imported key. Apps already installed with the old key can only be updated after uninstalling them.",

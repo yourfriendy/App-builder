@@ -30,6 +30,13 @@ No Android SDK, aapt or Gradle is needed on the phone. The IDE edits **web code*
 - **Save-file popup** in generated apps: rename the download, choose Downloads, Documents or any folder, optional sub-folder.
 - **Appearance:** color picker for status bar, navigation bar and splash, logo cropper, live phone preview, screenshot blocking.
 
+## Studio
+
+- **Paste code** turns clipboard HTML (or a fenced code block from a chat) into a project and previews it.
+- **Preview** in phone, tablet or desktop width with a JavaScript console.
+- **Code tools:** undo/redo, copy, cut, paste, find and replace, duplicate/delete line, comment toggle, text size.
+- **AI assistant:** add your own Claude, OpenAI, Gemini, OpenRouter, Groq or custom OpenAI-compatible model. Keys are encrypted with the Android Keystore; the open file and file names are sent to the chosen provider.
+
 ## Build it with GitHub Actions
 
 1. Push this repository to GitHub.

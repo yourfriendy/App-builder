@@ -18,6 +18,11 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.core.graphics.drawable.toBitmap
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.webapkbuilder.app.ai.AiClient
+import com.webapkbuilder.app.ai.AiModel
+import com.webapkbuilder.app.ai.AiReply
+import com.webapkbuilder.app.ai.AiStore
+import com.webapkbuilder.app.ai.Provider
 import com.webapkbuilder.core.ApkPatcher
 import com.webapkbuilder.core.ProjectZip
 import com.webapkbuilder.core.WebAppConfig
@@ -85,6 +90,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- build ----------------------------------------------------------------------------------
     var building by mutableStateOf(false)
+    var showBuild by mutableStateOf(false)
+    var buildStep by mutableIntStateOf(0)
     val log = mutableStateListOf<String>()
     var result by mutableStateOf<ApkInfo?>(null)
 
@@ -128,7 +135,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             !ApkPatcher.isValidPackage(f.packageName) -> "Package name must look like com.example.app"
             else -> null
         }
-        if (problem != null) { message = problem; return }
+        if (problem != null) { message = problem; buildStep = 0; return }
+        showBuild = true
 
         building = true
         result = null
@@ -342,6 +350,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         save()
         val p = openProject ?: return@guard
         openPath = path
+        undoStack.clear()
+        redoStack.clear()
         editable = true
         fileNote = ""
         if (path != null && (!store.isText(path) || store.size(p, path) > 1_000_000)) {
@@ -352,11 +362,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             editor = TextFieldValue(if (path == null) "" else store.read(p, path), TextRange(0))
         }
         dirty = false
-    }
-
-    fun onEdit(v: TextFieldValue) {
-        if (v.text != editor.text) dirty = true
-        editor = v
     }
 
     fun save() = guard {
@@ -391,6 +396,199 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         store.rename(p, path, to.trim().trimStart('/'))
         projectFiles = store.files(p)
         openFile(to.trim().trimStart('/'))
+    }
+
+    // ---- editor history and editing commands ------------------------------------------------------
+    val undoStack = mutableStateListOf<TextFieldValue>()
+    val redoStack = mutableStateListOf<TextFieldValue>()
+    private var lastSnapshot = 0L
+    var fontSize by mutableIntStateOf(13)
+
+    /** Applies a new editor value and records an undo step (typing is grouped into short bursts). */
+    fun onEdit(v: TextFieldValue, newStep: Boolean = false) {
+        if (!editable) return
+        if (v.text != editor.text) {
+            val now = System.currentTimeMillis()
+            if (newStep || now - lastSnapshot > 700 || kotlin.math.abs(v.text.length - editor.text.length) > 1) {
+                undoStack.add(editor)
+                if (undoStack.size > 100) undoStack.removeAt(0)
+            }
+            lastSnapshot = if (newStep) 0L else now
+            redoStack.clear()
+            dirty = true
+        }
+        editor = v
+    }
+
+    fun undo() {
+        if (undoStack.isEmpty()) return
+        redoStack.add(editor)
+        editor = undoStack.removeAt(undoStack.lastIndex)
+        dirty = true
+        lastSnapshot = 0L
+    }
+
+    fun redo() {
+        if (redoStack.isEmpty()) return
+        undoStack.add(editor)
+        editor = redoStack.removeAt(redoStack.lastIndex)
+        dirty = true
+        lastSnapshot = 0L
+    }
+
+    /** Replaces the selection (or inserts at the cursor). */
+    fun insertText(text: String) {
+        val a = editor.selection.min
+        onEdit(editor.copy(text = editor.text.replaceRange(a, editor.selection.max, text), selection = TextRange(a + text.length)), newStep = true)
+    }
+
+    fun replaceAllText(text: String) = onEdit(TextFieldValue(text, TextRange(0)), newStep = true)
+
+    private fun lineBounds(): Pair<Int, Int> {
+        val t = editor.text
+        val start = t.lastIndexOf('\n', editor.selection.min - 1) + 1
+        val end = t.indexOf('\n', editor.selection.max).let { if (it < 0) t.length else it }
+        return start to end
+    }
+
+    fun duplicateLine() {
+        val (a, b) = lineBounds()
+        val line = editor.text.substring(a, b)
+        onEdit(editor.copy(text = editor.text.substring(0, b) + "\n" + line + editor.text.substring(b), selection = TextRange(b + 1 + line.length)), newStep = true)
+    }
+
+    fun deleteLine() {
+        val (a, b) = lineBounds()
+        val t = editor.text
+        val end = if (b < t.length) b + 1 else b
+        onEdit(editor.copy(text = t.removeRange(a, end), selection = TextRange(a)), newStep = true)
+    }
+
+    /** Comments or uncomments the selected lines using the syntax of the open file. */
+    fun toggleComment() {
+        val (a, b) = lineBounds()
+        val block = editor.text.substring(a, b)
+        val (open, close) = when (openPath?.substringAfterLast('.')?.lowercase()) {
+            "html", "htm", "svg", "xml" -> "<!-- " to " -->"
+            "css" -> "/* " to " */"
+            else -> "// " to ""
+        }
+        val lines = block.split('\n')
+        val commented = lines.all { it.isBlank() || it.trimStart().startsWith(open.trim()) }
+        val result = lines.joinToString("\n") { line ->
+            val indent = line.takeWhile { it == ' ' || it == '\t' }
+            val body = line.drop(indent.length)
+            when {
+                body.isEmpty() -> line
+                commented -> indent + body.removePrefix(open).removePrefix(open.trim()).removeSuffix(close).let { if (close.isEmpty()) it else it.removeSuffix(close.trim()) }
+                else -> indent + open + body + close
+            }
+        }
+        onEdit(editor.copy(text = editor.text.replaceRange(a, b, result), selection = TextRange(a, a + result.length)), newStep = true)
+    }
+
+    /** Selects the next match after the cursor (wrapping around). Returns false when there is none. */
+    fun findNext(query: String): Boolean {
+        if (query.isEmpty()) return false
+        var i = editor.text.indexOf(query, editor.selection.max, ignoreCase = true)
+        if (i < 0) i = editor.text.indexOf(query, 0, ignoreCase = true)
+        if (i < 0) { message = "No match for \"$query\""; return false }
+        editor = editor.copy(selection = TextRange(i, i + query.length))
+        return true
+    }
+
+    fun replaceSelection(query: String, with: String) {
+        val selected = editor.text.substring(editor.selection.min, editor.selection.max)
+        if (selected.equals(query, ignoreCase = true)) insertText(with)
+        findNext(query)
+    }
+
+    fun replaceEverywhere(query: String, with: String) {
+        if (query.isEmpty()) return
+        val result = editor.text.replace(query, with, ignoreCase = true)
+        if (result != editor.text) onEdit(editor.copy(text = result, selection = TextRange(0)), newStep = true)
+    }
+
+    /** Creates a project from pasted code (a chat reply with a fenced block works too) and previews it. */
+    fun createFromPaste(raw: String) = guard {
+        val code = (AiClient.codeBlock(raw) ?: raw).trim()
+        require(code.isNotEmpty()) { "The clipboard is empty" }
+        val html = if (code.startsWith("<")) code else
+            "<!DOCTYPE html>\n<html>\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n</head>\n<body>\n<script>\n$code\n</script>\n</body>\n</html>\n"
+        val name = store.uniqueName("pasted")
+        store.importFiles(name, mapOf("index.html" to html.toByteArray()))
+        refreshProjects()
+        enterProject(name)
+        previewProject = name
+    }
+
+    // ---- preview ----------------------------------------------------------------------------------
+    var previewProject by mutableStateOf<String?>(null)
+
+    fun preview(project: String) {
+        save()
+        previewProject = project
+    }
+
+    // ---- AI assistant -----------------------------------------------------------------------------
+    private val aiStore = AiStore(app)
+    var aiModels by mutableStateOf(aiStore.load())
+    var aiSelected by mutableStateOf(aiStore.selectedId)
+    var aiOpen by mutableStateOf(false)
+    var aiPrompt by mutableStateOf("")
+    var aiBusy by mutableStateOf(false)
+    var aiReply by mutableStateOf<AiReply?>(null)
+    var aiReplyFor by mutableStateOf<String?>(null)
+    var aiError by mutableStateOf("")
+    var aiFetched by mutableStateOf<List<String>>(emptyList())
+
+    val currentModel: AiModel? get() = aiModels.firstOrNull { it.id == aiSelected } ?: aiModels.firstOrNull()
+
+    fun selectModel(id: String) { aiSelected = id; aiStore.selectedId = id }
+
+    fun addModel(provider: Provider, baseUrl: String, model: String, key: String) = guard {
+        require(baseUrl.startsWith("https://")) { "The API address must start with https://" }
+        require(model.isNotBlank()) { "Enter or pick a model" }
+        require(key.isNotBlank()) { "Enter your API key" }
+        val m = AiModel(java.util.UUID.randomUUID().toString(), provider, baseUrl.trim(), model.trim(), key.trim())
+        aiModels = aiModels + m
+        aiStore.save(aiModels)
+        selectModel(m.id)
+    }
+
+    fun removeModel(id: String) = guard {
+        aiModels = aiModels.filter { it.id != id }
+        aiStore.save(aiModels)
+    }
+
+    fun fetchModels(provider: Provider, baseUrl: String, key: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            aiError = ""
+            aiFetched = try { AiClient.listModels(provider, baseUrl.trim(), key.trim()) } catch (e: Exception) { aiError = e.message ?: "Could not load models"; emptyList() }
+        }
+    }
+
+    fun askAi() {
+        val model = currentModel ?: run { message = "Add an AI model first"; return }
+        val request = aiPrompt.trim()
+        if (request.isEmpty() || aiBusy) return
+        val path = openPath
+        val content = if (editable) editor.text else ""
+        if (content.length > 200_000) { aiError = "This file is too large to send to a model"; return }
+        val prompt = "Project files: ${projectFiles.take(100).joinToString(", ")}\n\nCurrent file: ${path ?: "(none)"}\n```\n$content\n```\n\nRequest: $request"
+        aiBusy = true
+        aiError = ""
+        aiReply = null
+        aiReplyFor = path
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                aiReply = AiClient.ask(model, prompt)
+            } catch (e: Exception) {
+                aiError = e.message ?: "The request failed"
+            } finally {
+                aiBusy = false
+            }
+        }
     }
 
     // ---- ZIP import / export ---------------------------------------------------------------------

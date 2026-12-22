@@ -10,13 +10,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
@@ -31,7 +32,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 @Composable
-fun CodeEditor(value: TextFieldValue, ext: String, onChange: (TextFieldValue) -> Unit, modifier: Modifier = Modifier) {
+fun CodeEditor(
+    value: TextFieldValue, ext: String, onChange: (TextFieldValue) -> Unit, modifier: Modifier = Modifier,
+    fontSize: Int = 13, focus: FocusRequester = remember { FocusRequester() },
+) {
     val dark = isSystemInDarkTheme()
     val transformation = remember(ext, dark) {
         VisualTransformation { t -> TransformedText(Highlighter.highlight(t.text, ext, dark), OffsetMapping.Identity) }
@@ -39,8 +43,8 @@ fun CodeEditor(value: TextFieldValue, ext: String, onChange: (TextFieldValue) ->
     BasicTextField(
         value = value,
         onValueChange = onChange,
-        modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(8.dp),
-        textStyle = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 13.sp, lineHeight = 19.sp, color = MaterialTheme.colorScheme.onSurface),
+        modifier = modifier.fillMaxSize().focusRequester(focus).padding(8.dp),
+        textStyle = TextStyle(fontFamily = FontFamily.Monospace, fontSize = fontSize.sp, lineHeight = (fontSize * 1.5f).sp, color = MaterialTheme.colorScheme.onSurface),
         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
         visualTransformation = transformation,
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Text),

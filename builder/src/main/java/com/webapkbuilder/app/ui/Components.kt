@@ -21,6 +21,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -106,6 +109,7 @@ fun GlassCard(modifier: Modifier = Modifier, accent: Brush? = null, content: @Co
         modifier.fillMaxWidth(),
         shape = RoundedCornerShape(26.dp),
         color = c.surface.copy(alpha = 0.86f),
+        contentColor = c.onSurface,
         border = BorderStroke(1.dp, accent ?: Brush.linearGradient(listOf(c.outline.copy(alpha = 0.9f), c.outlineVariant.copy(alpha = 0.4f)))),
         tonalElevation = 0.dp,
     ) {
@@ -124,23 +128,32 @@ fun SectionTitle(emoji: String, title: String, subtitle: String? = null) {
     }
 }
 
-/** A tappable tile for a feature/permission: tinted and checked when on. */
+/** A tappable tile for a feature/permission: icon and check on top, label below so words never break. */
 @Composable
 fun FeatureTile(emoji: String, title: String, checked: Boolean, onToggle: (Boolean) -> Unit, modifier: Modifier = Modifier, tint: Color = Brand.Violet) {
     val c = MaterialTheme.colorScheme
-    val bg by animateColorAsState(if (checked) tint.copy(alpha = 0.18f) else c.surfaceVariant.copy(alpha = 0.6f), label = "tileBg")
+    val bg by animateColorAsState(if (checked) tint.copy(alpha = 0.16f) else c.surfaceVariant.copy(alpha = 0.55f), label = "tileBg")
     val border by animateColorAsState(if (checked) tint else Color.Transparent, label = "tileBorder")
-    Row(
-        modifier.clip(RoundedCornerShape(18.dp)).background(bg).border(1.5.dp, border, RoundedCornerShape(18.dp))
-            .clickable { onToggle(!checked) }.padding(12.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+    Column(
+        modifier.clip(RoundedCornerShape(22.dp)).background(bg).border(1.5.dp, border, RoundedCornerShape(22.dp))
+            .clickable { onToggle(!checked) }.padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Box(Modifier.size(38.dp).clip(CircleShape).background(if (checked) tint.copy(alpha = 0.28f) else c.outlineVariant), contentAlignment = Alignment.Center) { Text(emoji, fontSize = 19.sp) }
-        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, maxLines = 2)
-        Box(Modifier.size(20.dp).clip(CircleShape).background(if (checked) tint else Color.Transparent).border(1.5.dp, if (checked) tint else c.outline, CircleShape), contentAlignment = Alignment.Center) {
-            if (checked) Text("✓", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            Box(Modifier.size(40.dp).clip(RoundedCornerShape(13.dp)).background(if (checked) tint.copy(alpha = 0.28f) else c.outlineVariant), contentAlignment = Alignment.Center) { Text(emoji, fontSize = 20.sp) }
+            Box(Modifier.size(22.dp).clip(CircleShape).background(if (checked) tint else Color.Transparent).border(1.5.dp, if (checked) tint else c.outline, CircleShape), contentAlignment = Alignment.Center) {
+                if (checked) Text("✓", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            }
         }
+        Text(title, style = MaterialTheme.typography.titleSmall, color = c.onSurface, maxLines = 1)
     }
+}
+
+/** 2) Keeps scrolled content from colliding with the clock and battery icons. */
+@Composable
+fun StatusScrim(visible: Boolean, modifier: Modifier = Modifier) {
+    val color by animateColorAsState(if (visible) MaterialTheme.colorScheme.background.copy(alpha = 0.97f) else Color.Transparent, label = "scrim")
+    Box(modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(color))
 }
 
 @Composable

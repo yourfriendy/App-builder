@@ -1,51 +1,45 @@
 package com.webapkbuilder.app.ui
 
-import android.annotation.SuppressLint
-import android.webkit.MimeTypeMap
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.sp
-import android.webkit.WebResourceRequest
-import android.webkit.WebResourceResponse
-import android.webkit.WebView
-import android.webkit.WebViewClient
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Build
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Done
-import androidx.compose.material.icons.filled.Menu
-import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -56,53 +50,111 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
-import androidx.webkit.WebViewAssetLoader
+import androidx.compose.ui.unit.sp
 import com.webapkbuilder.app.AppViewModel
 import com.webapkbuilder.app.ProjectTemplate
-import java.io.File
+
+private fun copyToClipboard(ctx: Context, text: String, vm: AppViewModel) {
+    try {
+        ctx.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("code", text))
+        vm.message = "Copied"
+    } catch (e: RuntimeException) {
+        vm.message = "Too large to copy"
+    }
+}
+
+private fun clipboardText(ctx: Context): String =
+    ctx.getSystemService(ClipboardManager::class.java).primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(ctx)?.toString() ?: ""
 
 @Composable
 fun IdeScreen(vm: AppViewModel) {
+    val ctx = LocalContext.current
     LaunchedEffect(Unit) { vm.refreshProjects() }
     if (vm.openProject == null) ProjectList(vm) else EditorPane(vm)
+
+    vm.previewProject?.let { p ->
+        val path = vm.openPath
+        val start = if (vm.openProject == p && path != null && path.endsWith(".html")) path else "index.html"
+        PreviewDialog(vm.store.dir(p), start, { vm.previewProject = null }) { errors ->
+            vm.previewProject = null
+            if (vm.openProject != p) vm.enterProject(p)
+            vm.aiPrompt = "Fix these errors from the browser console:\n$errors"
+            vm.aiOpen = true
+        }
+    }
+    if (vm.aiOpen && vm.openProject != null) AiDialog(vm) { copyToClipboard(ctx, it, vm) }
+}
+
+@Composable
+private fun ActionTile(emoji: String, title: String, subtitle: String, brush: Brush, modifier: Modifier, onClick: () -> Unit) {
+    Column(
+        modifier.clip(RoundedCornerShape(24.dp)).background(brush).clickable(onClick = onClick).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(emoji, fontSize = 28.sp)
+        Text(title, style = MaterialTheme.typography.titleMedium, color = Color.White, maxLines = 1)
+        Text(subtitle, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.85f), maxLines = 1)
+    }
 }
 
 @Composable
 private fun ProjectList(vm: AppViewModel) {
+    val ctx = LocalContext.current
     var creating by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<String?>(null) }
     val pickZip = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) vm.importZip(uri, openInIde = true) }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { HeroHeader("🧑‍💻", "Studio", "Write, import and preview web projects") }
-        item {
-            Column(Modifier.padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                GradientButton("＋  New project", { creating = true })
-                GradientButton(
-                    if (vm.zipBusy) "Importing…" else "📦  Import ZIP project",
-                    { pickZip.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) },
-                    enabled = !vm.zipBusy, loading = vm.zipBusy, brush = Brand.hero,
-                )
-                Hint("HTML sites, Vite, React, Vue and Angular builds all work. Everything stays on this phone.")
-            }
-        }
-        items(vm.projects, key = { it }) { p ->
-            Box(Modifier.padding(horizontal = 14.dp)) {
-                GlassCard(Modifier.clip(RoundedCornerShape(26.dp)).clickable { vm.enterProject(p) }) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        Box(Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(Brand.hero), contentAlignment = Alignment.Center) { Text("🌍", fontSize = 22.sp) }
-                        Column(Modifier.weight(1f)) {
-                            Text(p, style = MaterialTheme.typography.titleMedium, maxLines = 1)
-                            Hint("Tap to edit")
+    val list = rememberLazyListState()
+    Box(Modifier.fillMaxSize()) {
+        LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            item { HeroHeader("🧑‍💻", "Studio", "Code, preview and ship web apps") }
+            item {
+                Column(Modifier.padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        ActionTile("📋", "Paste code", "Preview it instantly", Brush.linearGradient(listOf(Color(0xFF7C5CFF), Color(0xFF4F46E5))), Modifier.weight(1f)) { vm.createFromPaste(clipboardText(ctx)) }
+                        ActionTile("📦", if (vm.zipBusy) "Importing…" else "Import ZIP", "Full web projects", Brush.linearGradient(listOf(Color(0xFF0EA5C6), Color(0xFF2563EB))), Modifier.weight(1f)) {
+                            if (!vm.zipBusy) pickZip.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream"))
                         }
-                        IconButton(onClick = { deleting = p }) { Icon(Icons.Default.Delete, "Delete project") }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        ActionTile("✨", "Build with AI", "Describe your idea", Brush.linearGradient(listOf(Color(0xFFDB2777), Color(0xFF7C3AED))), Modifier.weight(1f)) {
+                            vm.createProject(vm.store.uniqueName("ai-app"), ProjectTemplate.BLANK)
+                            vm.aiPrompt = "Create a beautiful, mobile friendly app in this single file: "
+                            vm.aiOpen = true
+                        }
+                        ActionTile("＋", "New project", "Blank or starter", Brush.linearGradient(listOf(Color(0xFF059669), Color(0xFF0D9488))), Modifier.weight(1f)) { creating = true }
+                    }
+                }
+            }
+            if (vm.projects.isNotEmpty()) item { Text("Your projects", Modifier.padding(start = 18.dp, top = 4.dp), style = MaterialTheme.typography.titleMedium) }
+            items(vm.projects, key = { it }) { p ->
+                Box(Modifier.padding(horizontal = 14.dp)) {
+                    GlassCard {
+                        Row(Modifier.clickable { vm.enterProject(p) }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                            Box(Modifier.size(48.dp).clip(RoundedCornerShape(16.dp)).background(Brand.hero), contentAlignment = Alignment.Center) {
+                                Text(p.take(1).uppercase(), color = Color.White, style = MaterialTheme.typography.titleLarge)
+                            }
+                            Column(Modifier.weight(1f)) {
+                                Text(p, style = MaterialTheme.typography.titleMedium, maxLines = 1)
+                                Hint("Tap to edit")
+                            }
+                            TextButton(onClick = { deleting = p }) { Text("🗑") }
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            SoftButton("▶ Preview", { vm.preview(p) }, Modifier.weight(1f))
+                            SoftButton("✏️ Edit", { vm.enterProject(p) }, Modifier.weight(1f))
+                            SoftButton("🚀 Build", { vm.useProject(p); vm.buildStep = 0; vm.tab = 0 }, Modifier.weight(1f))
+                        }
                     }
                 }
             }
         }
+        StatusScrim(list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 30)
     }
     if (creating) NewProjectDialog({ creating = false }) { name, tpl -> vm.createProject(name, tpl) }
     deleting?.let { p -> ConfirmDialog("Delete project?", "\"$p\" and all of its files will be deleted.", "Delete", { deleting = null }) { vm.deleteProject(p) } }
@@ -131,62 +183,163 @@ private fun NewProjectDialog(onDismiss: () -> Unit, onCreate: (String, ProjectTe
     )
 }
 
+private class Tool(val emoji: String, val title: String, val run: () -> Unit)
+
+@Composable
+private fun ToolsDialog(vm: AppViewModel, onFind: () -> Unit, onDismiss: () -> Unit) {
+    val ctx = LocalContext.current
+    fun selected() = vm.editor.text.substring(vm.editor.selection.min, vm.editor.selection.max)
+    var confirmClear by remember { mutableStateOf(false) }
+    val tools = listOf(
+        Tool("📄", "Copy all") { copyToClipboard(ctx, vm.editor.text, vm) },
+        Tool("📋", "Paste") { val t = clipboardText(ctx); if (t.isEmpty()) vm.message = "The clipboard is empty" else vm.insertText(t) },
+        Tool("✂️", "Cut") { val s = selected(); if (s.isEmpty()) vm.message = "Select some text first" else { copyToClipboard(ctx, s, vm); vm.insertText("") } },
+        Tool("🗒", "Copy selection") { val s = selected(); if (s.isEmpty()) vm.message = "Select some text first" else copyToClipboard(ctx, s, vm) },
+        Tool("♻️", "Paste over file") { val t = clipboardText(ctx); if (t.isEmpty()) vm.message = "The clipboard is empty" else vm.replaceAllText(t) },
+        Tool("🔲", "Select all") { vm.onEdit(vm.editor.copy(selection = androidx.compose.ui.text.TextRange(0, vm.editor.text.length))) },
+        Tool("🔍", "Find & replace") { onFind() },
+        Tool("⧉", "Duplicate line") { vm.duplicateLine() },
+        Tool("⌫", "Delete line") { vm.deleteLine() },
+        Tool("💬", "Comment") { vm.toggleComment() },
+        Tool("A+", "Bigger text") { vm.fontSize = (vm.fontSize + 1).coerceAtMost(22) },
+        Tool("A−", "Smaller text") { vm.fontSize = (vm.fontSize - 1).coerceAtLeast(9) },
+    )
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Code tools") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                tools.chunked(3).forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        row.forEach { t ->
+                            Column(
+                                Modifier.weight(1f).height(76.dp).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceVariant)
+                                    .clickable { t.run(); onDismiss() }.padding(6.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+                            ) {
+                                Text(t.emoji, fontSize = 20.sp)
+                                Text(t.title, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                            }
+                        }
+                    }
+                }
+                TextButton(onClick = { confirmClear = true }) { Text("Clear the whole file", color = Brand.Coral) }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
+    )
+    if (confirmClear) ConfirmDialog("Clear file?", "You can bring it back with Undo.", "Clear", { confirmClear = false }) { vm.replaceAllText(""); onDismiss() }
+}
+
+@Composable
+private fun FindBar(vm: AppViewModel, focus: FocusRequester, onClose: () -> Unit) {
+    var query by remember { mutableStateOf("") }
+    var replacement by remember { mutableStateOf("") }
+    Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            OutlinedTextField(query, { query = it }, label = { Text("Find") }, singleLine = true, modifier = Modifier.weight(1f))
+            OutlinedTextField(replacement, { replacement = it }, label = { Text("Replace") }, singleLine = true, modifier = Modifier.weight(1f))
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            SoftButton("Next", { if (vm.findNext(query)) focus.requestFocus() })
+            SoftButton("Replace", { vm.replaceSelection(query, replacement) })
+            SoftButton("All", { vm.replaceEverywhere(query, replacement) })
+            TextButton(onClick = onClose) { Text("Close") }
+        }
+    }
+}
+
+@Composable
+private fun ToolbarItem(emoji: String, label: String, modifier: Modifier, highlight: Boolean = false, onClick: () -> Unit) {
+    Column(
+        modifier.clip(RoundedCornerShape(16.dp))
+            .background(if (highlight) Brand.action else Brush.linearGradient(listOf(Color.Transparent, Color.Transparent)))
+            .clickable(onClick = onClick).padding(vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(emoji, fontSize = 18.sp, color = if (highlight) Color.White else MaterialTheme.colorScheme.onSurface)
+        Text(label, style = MaterialTheme.typography.labelSmall, color = if (highlight) Color.White else MaterialTheme.colorScheme.onSurface)
+    }
+}
+
 @Composable
 private fun EditorPane(vm: AppViewModel) {
-    var filesMenu by remember { mutableStateOf(false) }
+    var menu by remember { mutableStateOf(false) }
     var newFile by remember { mutableStateOf(false) }
     var rename by remember { mutableStateOf(false) }
     var delete by remember { mutableStateOf(false) }
-    var preview by remember { mutableStateOf(false) }
     var browse by remember { mutableStateOf(false) }
+    var tools by remember { mutableStateOf(false) }
+    var find by remember { mutableStateOf(false) }
+    val focus = remember { FocusRequester() }
     val exportZip = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
         val p = vm.openProject
         if (uri != null && p != null) vm.exportZip(p, uri)
     }
     val project = vm.openProject ?: return
     val path = vm.openPath
+    val canEdit = path != null && vm.editable
 
     Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { vm.closeProject() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back to projects") }
             Column(Modifier.weight(1f).clickable { browse = true }) {
-                Text(project, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text((path ?: "No file") + if (vm.dirty) " •" else "", style = MaterialTheme.typography.titleSmall)
+                Text(project, style = MaterialTheme.typography.titleSmall, maxLines = 1)
+                Text((path ?: "No file") + if (vm.dirty) "  •  unsaved" else "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
             }
-            IconButton(onClick = { filesMenu = true }) { Icon(Icons.Default.Menu, "Files") }
-            IconButton(onClick = { vm.save() }, enabled = vm.dirty) { Icon(Icons.Default.Done, "Save") }
-            IconButton(onClick = { vm.save(); preview = true }) { Icon(Icons.Default.PlayArrow, "Preview") }
-            IconButton(onClick = { vm.buildCurrentProject() }) { Icon(Icons.Default.Build, "Build APK") }
-            DropdownMenu(expanded = filesMenu, onDismissRequest = { filesMenu = false }) {
-                DropdownMenuItem(text = { Text("Browse files…") }, onClick = { filesMenu = false; browse = true })
-                DropdownMenuItem(text = { Text("Export project as ZIP…") }, onClick = { filesMenu = false; vm.save(); exportZip.launch("$project.zip") })
-                HorizontalDivider()
-                DropdownMenuItem(text = { Text("New file…") }, onClick = { filesMenu = false; newFile = true })
-                if (path != null) {
-                    DropdownMenuItem(text = { Text("Rename current file…") }, onClick = { filesMenu = false; rename = true })
-                    DropdownMenuItem(text = { Text("Delete current file") }, onClick = { filesMenu = false; delete = true })
+            TextButton(onClick = { vm.undo() }, enabled = vm.undoStack.isNotEmpty()) { Text("↶", fontSize = 20.sp) }
+            TextButton(onClick = { vm.redo() }, enabled = vm.redoStack.isNotEmpty()) { Text("↷", fontSize = 20.sp) }
+            TextButton(onClick = { vm.save() }, enabled = vm.dirty) { Text("Save") }
+            Box {
+                IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "More") }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    DropdownMenuItem(text = { Text("Browse files…") }, onClick = { menu = false; browse = true })
+                    DropdownMenuItem(text = { Text("New file…") }, onClick = { menu = false; newFile = true })
+                    if (path != null) {
+                        DropdownMenuItem(text = { Text("Rename file…") }, onClick = { menu = false; rename = true })
+                        DropdownMenuItem(text = { Text("Delete file") }, onClick = { menu = false; delete = true })
+                    }
+                    HorizontalDivider()
+                    DropdownMenuItem(text = { Text("Export project as ZIP…") }, onClick = { menu = false; vm.save(); exportZip.launch("$project.zip") })
                 }
             }
         }
-        HorizontalDivider()
-        if (path == null) {
-            Text("This project has no files. Open the file menu to add one.", Modifier.padding(16.dp))
-        } else if (!vm.editable) {
-            Column(Modifier.padding(20.dp).weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("🗂", fontSize = 40.sp)
-                Text(vm.fileNote, style = MaterialTheme.typography.bodyMedium)
+        LazyRow(contentPadding = PaddingValues(horizontal = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            items(vm.projectFiles, key = { it }) { f ->
+                val on = f == path
+                Text(
+                    f.substringAfterLast('/'),
+                    Modifier.clip(RoundedCornerShape(12.dp)).background(if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
+                        .clickable { if (!on) vm.openFile(f) }.padding(horizontal = 12.dp, vertical = 8.dp),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
-        } else {
-            CodeEditor(vm.editor, path.substringAfterLast('.', ""), { vm.onEdit(it) }, Modifier.weight(1f))
-            SymbolBar(vm.editor) { vm.onEdit(it) }
+        }
+        if (find && canEdit) FindBar(vm, focus) { find = false }
+        Box(Modifier.weight(1f).fillMaxWidth().padding(8.dp).clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.surface)) {
+            if (path == null) Text("This project has no files. Open the menu to add one.", Modifier.padding(16.dp))
+            else if (!vm.editable) {
+                Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("🗂", fontSize = 40.sp)
+                    Text(vm.fileNote, style = MaterialTheme.typography.bodyMedium)
+                }
+            } else CodeEditor(vm.editor, path.substringAfterLast('.', ""), { vm.onEdit(it) }, fontSize = vm.fontSize, focus = focus)
+        }
+        if (canEdit) SymbolBar(vm.editor) { vm.onEdit(it) }
+        Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            ToolbarItem("✨", "AI", Modifier.weight(1f)) { vm.aiOpen = true }
+            ToolbarItem("🧰", "Tools", Modifier.weight(1f)) { if (canEdit) tools = true else vm.message = "Open a text file first" }
+            ToolbarItem("▶", "Preview", Modifier.weight(1.4f), highlight = true) { vm.preview(project) }
+            ToolbarItem("🚀", "Build", Modifier.weight(1f)) { vm.buildCurrentProject() }
         }
     }
 
+    if (tools) ToolsDialog(vm, { find = true }) { tools = false }
     if (browse) FileBrowserDialog(vm.projectFiles, path, { browse = false }) { vm.openFile(it) }
     if (newFile) PromptDialog("New file", "Name, e.g. about.html or js/utils.js", "", "Create", { newFile = false }) { vm.newFile(it) }
     if (rename && path != null) PromptDialog("Rename file", "New name", path, "Rename", { rename = false }) { vm.renameCurrentFile(it) }
     if (delete && path != null) ConfirmDialog("Delete file?", path, "Delete", { delete = false }) { vm.deleteCurrentFile() }
-    if (preview) PreviewDialog(vm.store.dir(project), if (path != null && path.endsWith(".html")) path else "index.html") { preview = false }
 }
 
 @Composable
@@ -216,58 +369,4 @@ private fun FileBrowserDialog(files: List<String>, current: String?, onDismiss: 
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
     )
-}
-
-/** Same behaviour as the generated app: the project is served at the site root, unknown routes fall back to index.html. */
-private class ProjectPathHandler(private val dir: File) : WebViewAssetLoader.PathHandler {
-    override fun handle(path: String): WebResourceResponse? {
-        var p = path.trimStart('/').substringBefore('?').substringBefore('#')
-        if (p.split('/').any { it == ".." }) return null
-        if (p.isEmpty() || p.endsWith("/")) p += "index.html"
-        var f = File(dir, p)
-        if (f.isDirectory) f = File(f, "index.html")
-        if (!f.isFile && !p.substringAfterLast('/').contains('.')) f = File(dir, "index.html")
-        if (!f.isFile) return WebResourceResponse("text/plain", "utf-8", 404, "Not Found", emptyMap(), "Not found".byteInputStream())
-        val mime = when (f.extension.lowercase()) {
-            "html", "htm" -> "text/html"
-            "js", "mjs" -> "application/javascript"
-            "css" -> "text/css"
-            "json" -> "application/json"
-            "svg" -> "image/svg+xml"
-            "wasm" -> "application/wasm"
-            else -> MimeTypeMap.getSingleton().getMimeTypeFromExtension(f.extension.lowercase()) ?: "application/octet-stream"
-        }
-        return WebResourceResponse(mime, "utf-8", f.inputStream())
-    }
-}
-
-@SuppressLint("SetJavaScriptEnabled")
-@Composable
-private fun PreviewDialog(dir: File, start: String, onClose: () -> Unit) {
-    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(Modifier.fillMaxSize()) {
-            Column {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("  Preview", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                    IconButton(onClick = onClose) { Icon(Icons.Default.Close, "Close preview") }
-                }
-                AndroidView(
-                    modifier = Modifier.fillMaxSize(),
-                    factory = { ctx ->
-                        val loader = WebViewAssetLoader.Builder().addPathHandler("/", ProjectPathHandler(dir)).build()
-                        WebView(ctx).apply {
-                            settings.javaScriptEnabled = true
-                            settings.domStorageEnabled = true
-                            webViewClient = object : WebViewClient() {
-                                override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? =
-                                    request?.let { loader.shouldInterceptRequest(it.url) }
-                            }
-                            loadUrl("https://appassets.androidplatform.net/$start")
-                        }
-                    },
-                    onRelease = { it.destroy() },
-                )
-            }
-        }
-    }
 }
