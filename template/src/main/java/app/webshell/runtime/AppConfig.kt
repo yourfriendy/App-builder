@@ -18,6 +18,11 @@ class AppConfig(j: JSONObject) {
     val extraHosts: List<String> = j.optJSONArray("extraHosts")?.let { a -> List(a.length()) { a.optString(it) } } ?: emptyList()
     val orientation: String = j.optString("orientation", "auto")
     val statusBarColor: String = j.optString("statusBarColor", "")
+    val navigationBarColor: String = j.optString("navigationBarColor", "")
+    val splash = j.optBoolean("splash", true)
+    val splashColor: String = j.optString("splashColor", "")
+    val secure = j.optBoolean("secure", false)
+    val askDownloadLocation = j.optBoolean("askDownloadLocation", true)
     val userAgent: String = j.optString("userAgent", "")
     val injectCss: String = j.optString("injectCss", "")
     val injectJs: String = j.optString("injectJs", "")
@@ -32,7 +37,7 @@ class AppConfig(j: JSONObject) {
 
     companion object {
         const val ASSET_HOST = "appassets.androidplatform.net"
-        const val LOCAL_START = "https://$ASSET_HOST/assets/www/index.html"
+        const val LOCAL_START = "https://$ASSET_HOST/index.html"
 
         fun load(ctx: Context): AppConfig = try {
             AppConfig(JSONObject(ctx.assets.open("webapp_config.json").bufferedReader().use { it.readText() }))

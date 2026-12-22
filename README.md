@@ -24,6 +24,12 @@ The repo contains a ready-made **template app** (`:template`, a WebView shell). 
 
 No Android SDK, aapt or Gradle is needed on the phone. The IDE edits **web code**; it does not compile Java/Kotlin on the device. To change the native shell itself, edit `:template` and let GitHub Actions rebuild everything.
 
+## Newer features
+
+- **ZIP projects:** import a zipped website or a Vite / React / Vue / Angular `dist` build (Studio tab or Build tab). The folder holding `index.html` becomes the site root, it is served from the root URL with single-page-app fallback, and projects can be exported back to ZIP. Limit: 80 MB unpacked.
+- **Save-file popup** in generated apps: rename the download, choose Downloads, Documents or any folder, optional sub-folder.
+- **Appearance:** color picker for status bar, navigation bar and splash, logo cropper, live phone preview, screenshot blocking.
+
 ## Build it with GitHub Actions
 
 1. Push this repository to GitHub.

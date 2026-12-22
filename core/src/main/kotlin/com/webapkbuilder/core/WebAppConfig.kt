@@ -15,6 +15,11 @@ data class WebAppConfig(
     val extraHosts: List<String> = emptyList(),
     val orientation: String = "auto",      // auto | portrait | landscape
     val statusBarColor: String = "",       // "#RRGGBB" or empty
+    val navigationBarColor: String = "",   // "#RRGGBB" or empty
+    val splash: Boolean = true,            // show icon + name on splashColor until the first page is ready
+    val splashColor: String = "",          // "#RRGGBB" or empty (white)
+    val secure: Boolean = false,           // block screenshots / screen recording
+    val askDownloadLocation: Boolean = true, // dialog with file name and folder before each download
     val userAgent: String = "",
     val injectCss: String = "",
     val injectJs: String = "",
@@ -45,6 +50,8 @@ data class WebAppConfig(
             append("\"openExternalInBrowser\":$openExternalInBrowser,")
             append("\"extraHosts\":[${extraHosts.joinToString(",") { q(it) }}],")
             append("\"orientation\":${q(orientation)},\"statusBarColor\":${q(statusBarColor)},\"userAgent\":${q(userAgent)},")
+            append("\"navigationBarColor\":${q(navigationBarColor)},\"splash\":$splash,\"splashColor\":${q(splashColor)},")
+            append("\"secure\":$secure,\"askDownloadLocation\":$askDownloadLocation,")
             append("\"injectCss\":${q(injectCss)},\"injectJs\":${q(injectJs)},")
             append("\"notifications\":$notifications,\"downloads\":$downloads,\"camera\":$camera,")
             append("\"microphone\":$microphone,\"location\":$location,\"vibrate\":$vibrate")

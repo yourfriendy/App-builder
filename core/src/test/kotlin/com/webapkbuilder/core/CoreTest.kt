@@ -2,6 +2,8 @@ package com.webapkbuilder.core
 
 import com.android.apksig.ApkSigner
 import com.android.apksig.ApkVerifier
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -94,6 +96,57 @@ class CoreTest {
     @Test fun configJsonEscapes() {
         val j = WebAppConfig(injectJs = "alert(\"hi\");\n// ünï\t\u0001").toJson()
         assertTrue(j.contains("alert(\\\"hi\\\");\\n// ünï\\t\\u0001"))
+    }
+
+
+    private fun zipOf(vararg entries: Pair<String, String>): ByteArray {
+        val bos = ByteArrayOutputStream()
+        java.util.zip.ZipOutputStream(bos).use { z -> for ((n, c) in entries) { z.putNextEntry(java.util.zip.ZipEntry(n)); z.write(c.toByteArray()); z.closeEntry() } }
+        return bos.toByteArray()
+    }
+
+    @Test fun zipWithIndexAtRootIsKeptAsIs() {
+        val r = ProjectZip.read(ByteArrayInputStream(zipOf("index.html" to "a", "css/a.css" to "b", "__MACOSX/x" to "j", "node_modules/y/z.js" to "n", ".DS_Store" to "d")))
+        assertEquals(setOf("index.html", "css/a.css"), r.files.keys)
+        assertEquals("", r.root)
+        assertEquals(3, r.skipped)
+    }
+
+    @Test fun zipWithSingleTopFolderIsUnwrapped() {
+        val r = ProjectZip.read(ByteArrayInputStream(zipOf("mysite/index.html" to "a", "mysite/js/app.js" to "b")))
+        assertEquals(setOf("index.html", "js/app.js"), r.files.keys)
+        assertEquals("mysite", r.root)
+    }
+
+    @Test fun distFolderBecomesTheSiteRoot() {
+        val r = ProjectZip.read(ByteArrayInputStream(zipOf("package.json" to "{}", "src/main.js" to "x", "dist/index.html" to "a", "dist/assets/app.js" to "b")))
+        assertEquals(setOf("index.html", "assets/app.js"), r.files.keys)
+        assertEquals("dist", r.root)
+        assertTrue(r.warnings.any { it.contains("dist/") })
+    }
+
+    @Test fun unsafePathsAreDropped() {
+        val r = ProjectZip.read(ByteArrayInputStream(zipOf("index.html" to "a", "../evil.sh" to "x", "a/../../b" to "y")))
+        assertEquals(setOf("index.html"), r.files.keys)
+        assertEquals(2, r.skipped)
+    }
+
+    @Test fun zipWithoutIndexWarns() {
+        val r = ProjectZip.read(ByteArrayInputStream(zipOf("a.txt" to "a")))
+        assertTrue(r.warnings.isNotEmpty())
+    }
+
+    @Test fun zipRoundTrip() {
+        val files = mapOf("index.html" to "<h1>hi</h1>".toByteArray(), "js/app.js" to "1".toByteArray())
+        val bos = ByteArrayOutputStream(); ProjectZip.write(files, bos)
+        val back = ProjectZip.read(ByteArrayInputStream(bos.toByteArray()))
+        assertEquals(files.keys, back.files.keys)
+        assertEquals("<h1>hi</h1>", String(back.files["index.html"]!!))
+    }
+
+    @Test fun newConfigFieldsAreSerialized() {
+        val j = WebAppConfig(navigationBarColor = "#112233", splashColor = "#FFFFFF", secure = true, askDownloadLocation = false).toJson()
+        assertTrue(j.contains("\"navigationBarColor\":\"#112233\"") && j.contains("\"secure\":true") && j.contains("\"askDownloadLocation\":false") && j.contains("\"splash\":true"))
     }
 
     private fun permissionsOf(apk: ByteArray): Set<String> {

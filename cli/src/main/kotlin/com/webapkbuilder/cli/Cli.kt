@@ -42,6 +42,11 @@ fun main(args: Array<String>) {
         openExternalInBrowser = a["external"] != "inapp",
         orientation = a["orientation"] ?: "auto",
         statusBarColor = a["status-bar-color"] ?: "",
+        navigationBarColor = a["nav-bar-color"] ?: "",
+        splash = a["splash"] != "false",
+        splashColor = a["splash-color"] ?: "",
+        secure = a["secure"] == "true",
+        askDownloadLocation = a["ask-download-location"] != "false",
         injectCss = a["css-file"]?.let { File(it).readText() } ?: "",
         injectJs = a["js-file"]?.let { File(it).readText() } ?: "",
         notifications = "notifications" in perms, downloads = "downloads" in perms, camera = "camera" in perms,
@@ -77,7 +82,8 @@ private fun usage(): Nothing {
                [--icon icon.png] [--version-name 1.0] [--version-code 1] [--key keyfile]
                [--permissions all|none|notifications,downloads,camera,microphone,location,vibrate]
                [--fullscreen] [--desktop] [--keep-screen-on] [--pull-to-refresh false] [--external inapp]
-               [--orientation auto|portrait|landscape] [--status-bar-color #RRGGBB] [--css-file F] [--js-file F]
+               [--orientation auto|portrait|landscape] [--status-bar-color #RRGGBB] [--nav-bar-color #RRGGBB]
+               [--splash false] [--splash-color #RRGGBB] [--secure] [--ask-download-location false] [--css-file F] [--js-file F]
         """.trimIndent()
     )
     exitProcess(2)

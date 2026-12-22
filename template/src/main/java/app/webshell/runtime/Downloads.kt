@@ -1,36 +1,16 @@
 package app.webshell.runtime
 
-import android.app.DownloadManager
-import android.content.ContentValues
 import android.content.Context
 import android.net.Uri
-import android.os.Build
-import android.os.Environment
-import android.provider.MediaStore
 import android.util.Base64
-import android.webkit.URLUtil
-import java.io.File
+import android.webkit.MimeTypeMap
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+
+class Saved(val displayName: String, val uri: Uri?, val mime: String)
 
 object Downloads {
-    /** Regular http(s) download through the system DownloadManager (shows its own progress notification). */
-    fun enqueue(
-        ctx: Context, url: String, userAgent: String?, contentDisposition: String?, mime: String?,
-        cookies: String?, referer: String?, publicDir: Boolean,
-    ): String {
-        val name = URLUtil.guessFileName(url, contentDisposition, mime)
-        val req = DownloadManager.Request(Uri.parse(url))
-            .setTitle(name)
-            .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-        if (!mime.isNullOrEmpty()) req.setMimeType(mime)
-        if (!userAgent.isNullOrEmpty()) req.addRequestHeader("User-Agent", userAgent)
-        if (!cookies.isNullOrEmpty()) req.addRequestHeader("Cookie", cookies)
-        if (!referer.isNullOrEmpty()) req.addRequestHeader("Referer", referer)
-        if (publicDir) req.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name)
-        else req.setDestinationInExternalFilesDir(ctx, Environment.DIRECTORY_DOWNLOADS, name)
-        ctx.getSystemService(DownloadManager::class.java).enqueue(req)
-        return name
-    }
-
     fun decodeDataUrl(url: String): Pair<ByteArray, String>? {
         val comma = url.indexOf(',')
         if (!url.startsWith("data:") || comma < 0) return null
@@ -41,35 +21,72 @@ object Downloads {
         return bytes to mime
     }
 
-    /** Saves bytes (from blob:/data: downloads) into the public Downloads folder. Returns the file name used. */
-    fun saveBytes(ctx: Context, bytes: ByteArray, mime: String, name: String): String? {
-        val safe = name.replace(Regex("[\\\\/:*?\"<>|]"), "_").ifEmpty { "download" }
-        return try {
-            if (Build.VERSION.SDK_INT >= 29) {
-                val values = ContentValues().apply {
-                    put(MediaStore.Downloads.DISPLAY_NAME, safe)
-                    put(MediaStore.Downloads.MIME_TYPE, mime)
-                    put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
-                    put(MediaStore.Downloads.IS_PENDING, 1)
-                }
-                val resolver = ctx.contentResolver
-                val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return null
-                resolver.openOutputStream(uri)?.use { it.write(bytes) }
-                resolver.update(uri, ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }, null, null)
-                safe
-            } else {
-                val dir = try {
-                    Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).also { it.mkdirs() }
-                        .takeIf { it.canWrite() }
-                } catch (_: Exception) { null } ?: ctx.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: ctx.filesDir
-                var f = File(dir, safe)
-                var n = 1
-                while (f.exists()) f = File(dir, "${safe.substringBeforeLast('.', safe)}($n)${if (safe.contains('.')) "." + safe.substringAfterLast('.') else ""}".also { n++ })
-                f.writeBytes(bytes)
-                f.name
-            }
+    fun mimeFor(name: String, hint: String?): String {
+        if (!hint.isNullOrEmpty() && hint != "application/octet-stream") return hint
+        val ext = name.substringAfterLast('.', "").lowercase()
+        return MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: hint ?: "application/octet-stream"
+    }
+
+    fun saveBytes(ctx: Context, bytes: ByteArray, mime: String, name: String, target: DownloadTarget): Saved {
+        val m = mimeFor(name, mime)
+        val sink = FileSaver.open(ctx, name, m, target)
+        try {
+            sink.out.write(bytes)
+            sink.finish()
         } catch (e: Exception) {
-            null
+            sink.abort()
+            throw e
+        }
+        return Saved(sink.displayName, sink.uri, m)
+    }
+
+    /** Streams an http(s) URL into the chosen location. Blocking: call from a background thread. */
+    fun fetch(
+        ctx: Context, url: String, userAgent: String?, cookies: String?, referer: String?, name: String, mimeHint: String?,
+        target: DownloadTarget, progress: (done: Long, total: Long) -> Unit,
+    ): Saved {
+        var current = URL(url)
+        var redirects = 0
+        while (true) {
+            val c = current.openConnection() as HttpURLConnection
+            c.instanceFollowRedirects = false
+            c.connectTimeout = 20000
+            c.readTimeout = 30000
+            if (!userAgent.isNullOrEmpty()) c.setRequestProperty("User-Agent", userAgent)
+            if (!cookies.isNullOrEmpty()) c.setRequestProperty("Cookie", cookies)
+            if (!referer.isNullOrEmpty()) c.setRequestProperty("Referer", referer)
+            val code = c.responseCode
+            if (code in 300..399 && redirects < 8) {
+                val loc = c.getHeaderField("Location") ?: throw IOException("Bad redirect")
+                current = URL(current, loc)
+                redirects++
+                c.disconnect()
+                continue
+            }
+            if (code !in 200..299) throw IOException("Server answered $code")
+            val mime = mimeFor(name, c.contentType?.substringBefore(';')?.trim()?.takeIf { it.isNotEmpty() } ?: mimeHint)
+            val total = c.contentLengthLong
+            val sink = FileSaver.open(ctx, name, mime, target)
+            try {
+                c.inputStream.use { input ->
+                    val buf = ByteArray(64 * 1024)
+                    var done = 0L
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        sink.out.write(buf, 0, n)
+                        done += n
+                        progress(done, total)
+                    }
+                }
+                sink.finish()
+            } catch (e: Exception) {
+                sink.abort()
+                throw e
+            } finally {
+                c.disconnect()
+            }
+            return Saved(sink.displayName, sink.uri, mime)
         }
     }
 }

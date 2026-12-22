@@ -1,6 +1,7 @@
 package com.webapkbuilder.app
 
 import android.app.Application
+import android.graphics.Bitmap
 import android.graphics.drawable.Drawable
 import android.net.Uri
 import androidx.compose.runtime.getValue
@@ -9,6 +10,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.text.TextRange
@@ -17,6 +19,7 @@ import androidx.core.graphics.drawable.toBitmap
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.webapkbuilder.core.ApkPatcher
+import com.webapkbuilder.core.ProjectZip
 import com.webapkbuilder.core.WebAppConfig
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -46,6 +49,11 @@ class BuildForm {
     var extraHosts by mutableStateOf("")
     var userAgent by mutableStateOf("")
     var statusBarColor by mutableStateOf("")
+    var navigationBarColor by mutableStateOf("")
+    var splash by mutableStateOf(true)
+    var splashColor by mutableStateOf("")
+    var secure by mutableStateOf(false)
+    var askDownload by mutableStateOf(true)
     var injectCss by mutableStateOf("")
     var injectJs by mutableStateOf("")
 
@@ -142,6 +150,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             extraHosts = f.extraHosts.split(',', ' ', '\n').map { it.trim() }.filter { it.isNotEmpty() },
             orientation = f.orientation,
             statusBarColor = f.statusBarColor.trim(),
+            navigationBarColor = f.navigationBarColor.trim(),
+            splash = f.splash,
+            splashColor = f.splashColor.trim(),
+            secure = f.secure,
+            askDownloadLocation = f.askDownload,
             userAgent = f.userAgent.trim(),
             injectCss = f.injectCss,
             injectJs = f.injectJs,
@@ -292,6 +305,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var openPath by mutableStateOf<String?>(null)
     var editor by mutableStateOf(TextFieldValue(""))
     var dirty by mutableStateOf(false)
+    var editable by mutableStateOf(true)
+    var fileNote by mutableStateOf("")
 
     fun refreshProjects() { projects = store.list() }
 
@@ -327,7 +342,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         save()
         val p = openProject ?: return@guard
         openPath = path
-        editor = TextFieldValue(if (path == null) "" else store.read(p, path), TextRange(0))
+        editable = true
+        fileNote = ""
+        if (path != null && (!store.isText(path) || store.size(p, path) > 1_000_000)) {
+            editable = false
+            fileNote = "${path.substringAfterLast('/')} · ${store.size(p, path) / 1024} KB. This file is not editable as text here, but it is included in the app."
+            editor = TextFieldValue("")
+        } else {
+            editor = TextFieldValue(if (path == null) "" else store.read(p, path), TextRange(0))
+        }
         dirty = false
     }
 
@@ -369,6 +392,78 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         projectFiles = store.files(p)
         openFile(to.trim().trimStart('/'))
     }
+
+    // ---- ZIP import / export ---------------------------------------------------------------------
+    var zipBusy by mutableStateOf(false)
+
+    private fun displayName(uri: Uri): String? = try {
+        getApplication<Application>().contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
+    } catch (_: Exception) { null }
+
+    /** Unpacks a web project ZIP into a new IDE project and selects it as the build source. */
+    fun importZip(uri: Uri, openInIde: Boolean = false) {
+        if (zipBusy) return
+        zipBusy = true
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val input = getApplication<Application>().contentResolver.openInputStream(uri) ?: error("Could not open the file")
+                val result = input.use { ProjectZip.read(it) }
+                val name = store.uniqueName((displayName(uri) ?: "project").removeSuffix(".zip").removeSuffix(".ZIP"))
+                store.importFiles(name, result.files)
+                withContext(Dispatchers.Main) {
+                    refreshProjects()
+                    useProject(name)
+                    if (openInIde) { tab = 1; enterProject(name) }
+                }
+                message = "Imported ${result.files.size} files as \"$name\"" + (result.warnings.firstOrNull()?.let { ". $it" } ?: "")
+            } catch (e: Exception) {
+                message = "Import failed: ${e.message}"
+            } finally {
+                zipBusy = false
+            }
+        }
+    }
+
+    fun exportZip(project: String, uri: Uri) {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                save()
+                getApplication<Application>().contentResolver.openOutputStream(uri)?.use { ProjectZip.write(store.collect(project), it) }
+                message = "Exported \"$project\" as ZIP"
+            } catch (e: Exception) {
+                message = "Export failed: ${e.message}"
+            }
+        }
+    }
+
+    // ---- logo crop ------------------------------------------------------------------------------
+    var cropSource by mutableStateOf<Bitmap?>(null)
+
+    fun startCrop(uri: Uri) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val bmp = IconRenderer.decode(getApplication(), uri, 2048)
+            if (bmp == null) message = "Could not read that image" else cropSource = bmp
+        }
+    }
+
+    fun editCurrentIcon() {
+        form.iconUri?.let { startCrop(it) }
+    }
+
+    fun setIconBitmap(bmp: Bitmap) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val dir = File(getApplication<Application>().filesDir, "icons").apply { mkdirs(); listFiles()?.forEach { it.delete() } }
+            val f = File(dir, "icon-${System.currentTimeMillis()}.png")
+            f.writeBytes(IconRenderer.png(bmp))
+            withContext(Dispatchers.Main) { form.iconUri = Uri.fromFile(f); cropSource = null }
+        }
+    }
+
+    /** Dominant color of the current icon (or the generated one), for "take the color from my icon". */
+    fun iconColor(): Color? = try {
+        val src = form.iconUri?.let { IconRenderer.decode(getApplication(), it, 256) } ?: IconRenderer.render(128, form.name.ifBlank { "W" }, null)
+        Color(IconRenderer.dominant(src))
+    } catch (_: Exception) { null }
 
     /** Saves the editor and opens the Build tab with this project as the source. */
     fun buildCurrentProject() {

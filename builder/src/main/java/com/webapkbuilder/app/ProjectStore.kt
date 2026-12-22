@@ -33,6 +33,28 @@ class ProjectStore(ctx: Context) {
         return name
     }
 
+    fun uniqueName(base: String): String {
+        val b = sanitize(base).ifEmpty { "project" }
+        if (!dir(b).exists()) return b
+        var i = 2
+        while (dir("$b-$i").exists()) i++
+        return "$b-$i"
+    }
+
+    /** Creates a project from already-validated files (ZIP import). */
+    fun importFiles(name: String, files: Map<String, ByteArray>) {
+        dir(name).mkdirs()
+        for ((path, bytes) in files) {
+            val f = resolve(name, path)
+            f.parentFile?.mkdirs()
+            f.writeBytes(bytes)
+        }
+    }
+
+    fun isText(path: String): Boolean = path.substringAfterLast('.', "").lowercase() in TEXT_EXTENSIONS
+
+    fun size(project: String, path: String): Long = resolve(project, path).length()
+
     fun deleteProject(project: String) { dir(project).deleteRecursively() }
 
     fun files(project: String): List<String> {
@@ -60,6 +82,8 @@ class ProjectStore(ctx: Context) {
     /** All files of a project, ready to be bundled into assets/www of the generated app. */
     fun collect(project: String): Map<String, ByteArray> {
         val base = dir(project)
+        val total = base.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+        require(total <= com.webapkbuilder.core.ProjectZip.MAX_TOTAL_BYTES) { "The project is ${total / 1024 / 1024} MB; the limit is ${com.webapkbuilder.core.ProjectZip.MAX_TOTAL_BYTES / 1024 / 1024} MB" }
         return base.walkTopDown().filter { it.isFile }.associate { it.relativeTo(base).path.replace('\\', '/') to it.readBytes() }
     }
 
@@ -71,6 +95,7 @@ class ProjectStore(ctx: Context) {
     }
 
     private companion object {
+        val TEXT_EXTENSIONS = setOf("html", "htm", "css", "js", "mjs", "cjs", "ts", "tsx", "jsx", "json", "md", "txt", "svg", "xml", "csv", "yml", "yaml", "webmanifest", "vue", "scss", "less", "ini", "map")
         const val BLANK_HTML = """<!DOCTYPE html>
 <html>
 <head>

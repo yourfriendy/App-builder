@@ -133,5 +133,22 @@ object IconRenderer {
         return bmp
     }
 
+    /** Most prominent saturated color of an image (used for "pick from icon"). */
+    fun dominant(src: Bitmap): Int {
+        val small = Bitmap.createScaledBitmap(src, 32, 32, true)
+        val counts = HashMap<Int, Int>()
+        for (y in 0 until 32) for (x in 0 until 32) {
+            val px = small.getPixel(x, y)
+            if (Color.alpha(px) < 128) continue
+            val hsv = FloatArray(3)
+            Color.colorToHSV(px, hsv)
+            val weight = if (hsv[1] > 0.25f && hsv[2] > 0.2f) 3 else 1
+            val key = ((Color.red(px) shr 4) shl 8) or ((Color.green(px) shr 4) shl 4) or (Color.blue(px) shr 4)
+            counts[key] = (counts[key] ?: 0) + weight
+        }
+        val best = counts.maxByOrNull { it.value }?.key ?: return Color.parseColor("#4F46E5")
+        return Color.rgb(((best shr 8) and 15) * 17, ((best shr 4) and 15) * 17, (best and 15) * 17)
+    }
+
     fun png(bmp: Bitmap): ByteArray = ByteArrayOutputStream().also { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
 }

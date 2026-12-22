@@ -22,6 +22,7 @@ import android.webkit.CookieManager
 import android.webkit.GeolocationPermissions
 import android.webkit.JavascriptInterface
 import android.webkit.PermissionRequest
+import android.webkit.URLUtil
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -31,6 +32,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Button
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
@@ -65,9 +67,15 @@ class MainActivity : Activity() {
     private var pendingGeo: Pair<String, GeolocationPermissions.Callback>? = null
     private var pendingDownload: (() -> Unit)? = null
     private var legacyStorageAsked = false
+    private var treeCallback: ((Uri?) -> Unit)? = null
+    @Volatile private var pendingBlob: Pair<String, DownloadTarget>? = null
+    private val dlPrefs by lazy { DlPrefs(this) }
+    private var nextDownloadId = 100
+    private lateinit var splash: View
+    private var splashHidden = false
 
     private val assetLoader by lazy {
-        WebViewAssetLoader.Builder().addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this)).build()
+        WebViewAssetLoader.Builder().addPathHandler("/", SitePathHandler(this)).build()
     }
 
     // ---- lifecycle ------------------------------------------------------------------------------
@@ -126,6 +134,11 @@ class MainActivity : Activity() {
             "landscape" -> requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         }
         if (cfg.keepScreenOn) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        if (cfg.secure) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        parseColor(cfg.navigationBarColor)?.let { c ->
+            window.navigationBarColor = c
+            WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightNavigationBars = Color.luminance(c) > 0.5f
+        }
         parseColor(cfg.statusBarColor)?.let { c ->
             window.statusBarColor = c
             val light = Color.luminance(c) > 0.5f
@@ -192,7 +205,40 @@ class MainActivity : Activity() {
             })
         }
         root.addView(offline, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        splash = buildSplash()
+        if (cfg.splash) {
+            root.addView(splash, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            root.postDelayed({ hideSplash() }, 10000)
+        } else splashHidden = true
         setContentView(root)
+    }
+
+    private fun buildSplash(): View {
+        val bg = parseColor(cfg.splashColor) ?: Color.WHITE
+        val fg = if (Color.luminance(bg) > 0.5f) 0xFF222222.toInt() else Color.WHITE
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setBackgroundColor(bg)
+            isClickable = true
+            addView(ImageView(context).apply {
+                setImageDrawable(packageManager.getApplicationIcon(applicationInfo))
+                layoutParams = LinearLayout.LayoutParams(dp(96), dp(96))
+            })
+            addView(TextView(context).apply {
+                text = applicationInfo.loadLabel(packageManager)
+                textSize = 20f
+                gravity = Gravity.CENTER
+                setTextColor(fg)
+                setPadding(dp(24), dp(16), dp(24), 0)
+            })
+        }
+    }
+
+    private fun hideSplash() {
+        if (splashHidden) return
+        splashHidden = true
+        splash.animate().alpha(0f).setDuration(250).withEndAction { root.removeView(splash) }.start()
     }
 
     // ---- WebView --------------------------------------------------------------------------------
@@ -267,6 +313,7 @@ class MainActivity : Activity() {
         override fun onPageFinished(view: WebView?, url: String?) {
             refresh.isRefreshing = false
             progress.visibility = View.GONE
+            hideSplash()
             offline.visibility = if (loadFailed) View.VISIBLE else View.GONE
             if (loadFailed || view == null || !cfg.javascript) return
             view.evaluateJavascript(Scripts.polyfill(cfg.notifications), null)
@@ -279,6 +326,7 @@ class MainActivity : Activity() {
             if (request?.isForMainFrame == true) {
                 loadFailed = true
                 offline.visibility = View.VISIBLE
+                hideSplash()
             }
         }
     }
@@ -326,6 +374,7 @@ class MainActivity : Activity() {
     private val chrome = object : WebChromeClient() {
         override fun onProgressChanged(view: WebView?, newProgress: Int) {
             progress.progress = newProgress
+            if (newProgress >= 90) hideSplash()
             progress.visibility = if (newProgress in 1..99) View.VISIBLE else View.GONE
         }
 
@@ -432,6 +481,19 @@ class MainActivity : Activity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQ_TREE) {
+            val cb = treeCallback
+            treeCallback = null
+            val uri = if (resultCode == RESULT_OK) data?.data else null
+            if (uri != null) {
+                try {
+                    contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+                } catch (_: Exception) {
+                }
+            }
+            cb?.invoke(uri)
+            return
+        }
         if (requestCode == REQ_FILE) {
             fileCallback?.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(resultCode, data))
             fileCallback = null
@@ -441,38 +503,77 @@ class MainActivity : Activity() {
     // ---- downloads ------------------------------------------------------------------------------
 
     private fun handleDownload(url: String, userAgent: String?, contentDisposition: String?, mime: String?) {
+        val suggested = URLUtil.guessFileName(url, contentDisposition, mime)
+        chooseTarget(suggested) { name, target -> performDownload(url, userAgent, mime, name, target) }
+    }
+
+    /** Shows the "Save file" popup (name + folder) or reuses the remembered choice. */
+    private fun chooseTarget(suggested: String, go: (String, DownloadTarget) -> Unit) {
+        if (cfg.askDownloadLocation && dlPrefs.ask) {
+            DownloadDialog.show(this, suggested, dlPrefs, { cb ->
+                treeCallback = cb
+                startActivityForResult(
+                    Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION,
+                    ),
+                    REQ_TREE,
+                )
+            }, go)
+        } else {
+            go(suggested, dlPrefs.target())
+        }
+    }
+
+    private fun performDownload(url: String, userAgent: String?, mime: String?, name: String, target: DownloadTarget) {
+        if (Build.VERSION.SDK_INT <= 28 && target.dest != Dest.TREE && !legacyStorageAsked && !granted(Manifest.permission.WRITE_EXTERNAL_STORAGE)) {
+            pendingDownload = { performDownload(url, userAgent, mime, name, target) }
+            requestPermissions(arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE), REQ_STORAGE)
+            return
+        }
         when {
             url.startsWith("blob:") -> {
-                val name = android.webkit.URLUtil.guessFileName(url, contentDisposition, mime)
+                pendingBlob = name to target
                 webView.evaluateJavascript(Scripts.blobDownload(url, name, mime ?: "application/octet-stream"), null)
             }
             url.startsWith("data:") -> {
                 val decoded = Downloads.decodeDataUrl(url)
-                if (decoded == null) toast("Download failed") else saveBlob(decoded.first, decoded.second, android.webkit.URLUtil.guessFileName(url, contentDisposition, decoded.second))
+                if (decoded == null) toast("Download failed") else saveBytes(decoded.first, decoded.second, name, target)
             }
-            else -> startDownload(url, userAgent, contentDisposition, mime)
+            else -> fetch(url, userAgent, mime, name, target)
         }
     }
 
-    private fun startDownload(url: String, userAgent: String?, cd: String?, mime: String?) {
-        if (Build.VERSION.SDK_INT <= 28 && !legacyStorageAsked && !granted(Manifest.permission.WRITE_EXTERNAL_STORAGE)) {
-            pendingDownload = { startDownload(url, userAgent, cd, mime) }
-            requestPermissions(arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE), REQ_STORAGE)
-            return
-        }
-        val publicDir = Build.VERSION.SDK_INT > 28 || granted(Manifest.permission.WRITE_EXTERNAL_STORAGE)
-        try {
-            val name = Downloads.enqueue(this, url, userAgent, cd, mime, CookieManager.getInstance().getCookie(url), webView.url, publicDir)
-            toast("Downloading $name")
-        } catch (e: Exception) {
-            toast("Download failed")
-        }
-    }
-
-    private fun saveBlob(bytes: ByteArray, mime: String, name: String) {
+    private fun fetch(url: String, userAgent: String?, mime: String?, name: String, target: DownloadTarget) {
+        val cookies = CookieManager.getInstance().getCookie(url)
+        val referer = webView.url
+        val id = nextDownloadId++
+        toast("Downloading $name")
         Thread {
-            val saved = Downloads.saveBytes(this, bytes, mime, name)
-            runOnUiThread { toast(if (saved != null) "Saved to Downloads: $saved" else "Download failed") }
+            var last = 0L
+            try {
+                val saved = Downloads.fetch(this, url, userAgent, cookies, referer, name, mime, target) { done, total ->
+                    val now = System.currentTimeMillis()
+                    if (now - last > 400) { last = now; Notifier.progress(this, id, name, done, total) }
+                }
+                Notifier.done(this, id, saved.displayName, saved.uri, saved.mime)
+                runOnUiThread { toast("Saved: ${saved.displayName}") }
+            } catch (e: Exception) {
+                Notifier.cancel(this, id)
+                runOnUiThread { toast("Download failed: ${e.message}") }
+            }
+        }.start()
+    }
+
+    private fun saveBytes(bytes: ByteArray, mime: String, name: String, target: DownloadTarget) {
+        val id = nextDownloadId++
+        Thread {
+            try {
+                val saved = Downloads.saveBytes(this, bytes, mime, name, target)
+                Notifier.done(this, id, saved.displayName, saved.uri, saved.mime)
+                runOnUiThread { toast("Saved: ${saved.displayName}") }
+            } catch (e: Exception) {
+                runOnUiThread { toast("Download failed: ${e.message}") }
+            }
         }.start()
     }
 
@@ -509,7 +610,9 @@ class MainActivity : Activity() {
         fun saveBase64(data: String?, mime: String?, name: String?) {
             if (!cfg.downloads || !trusted() || data == null) return
             val bytes = try { android.util.Base64.decode(data, android.util.Base64.DEFAULT) } catch (_: Exception) { return }
-            saveBlob(bytes, mime ?: "application/octet-stream", name ?: "download")
+            val pending = pendingBlob
+            pendingBlob = null
+            saveBytes(bytes, mime ?: "application/octet-stream", pending?.first ?: name ?: "download", pending?.second ?: dlPrefs.target())
         }
 
         @JavascriptInterface
@@ -532,5 +635,6 @@ class MainActivity : Activity() {
         const val REQ_GEO = 1003
         const val REQ_NOTIF = 1004
         const val REQ_STORAGE = 1005
+        const val REQ_TREE = 1006
     }
 }

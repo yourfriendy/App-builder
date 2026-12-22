@@ -1,6 +1,21 @@
 package com.webapkbuilder.app.ui
 
 import android.annotation.SuppressLint
+import android.webkit.MimeTypeMap
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.sp
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
@@ -17,15 +32,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Done
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -63,19 +75,29 @@ fun IdeScreen(vm: AppViewModel) {
 private fun ProjectList(vm: AppViewModel) {
     var creating by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<String?>(null) }
-    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(
-            "Write a website or web app in HTML, CSS and JavaScript, preview it, and build it into an APK entirely on this phone.",
-            style = MaterialTheme.typography.bodyMedium,
-        )
-        Button(onClick = { creating = true }, modifier = Modifier.fillMaxWidth()) {
-            Icon(Icons.Default.Add, null); Text("  New project")
+    val pickZip = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) vm.importZip(uri, openInIde = true) }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item { HeroHeader("🧑‍💻", "Studio", "Write, import and preview web projects") }
+        item {
+            Column(Modifier.padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                GradientButton("＋  New project", { creating = true })
+                GradientButton(
+                    if (vm.zipBusy) "Importing…" else "📦  Import ZIP project",
+                    { pickZip.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) },
+                    enabled = !vm.zipBusy, loading = vm.zipBusy, brush = Brand.hero,
+                )
+                Hint("HTML sites, Vite, React, Vue and Angular builds all work. Everything stays on this phone.")
+            }
         }
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(vm.projects, key = { it }) { p ->
-                Card(Modifier.fillMaxWidth().clickable { vm.enterProject(p) }) {
-                    Row(Modifier.padding(start = 16.dp, top = 4.dp, bottom = 4.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(p, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+        items(vm.projects, key = { it }) { p ->
+            Box(Modifier.padding(horizontal = 14.dp)) {
+                GlassCard(Modifier.clip(RoundedCornerShape(26.dp)).clickable { vm.enterProject(p) }) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        Box(Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(Brand.hero), contentAlignment = Alignment.Center) { Text("🌍", fontSize = 22.sp) }
+                        Column(Modifier.weight(1f)) {
+                            Text(p, style = MaterialTheme.typography.titleMedium, maxLines = 1)
+                            Hint("Tap to edit")
+                        }
                         IconButton(onClick = { deleting = p }) { Icon(Icons.Default.Delete, "Delete project") }
                     }
                 }
@@ -90,12 +112,12 @@ private fun ProjectList(vm: AppViewModel) {
 private fun NewProjectDialog(onDismiss: () -> Unit, onCreate: (String, ProjectTemplate) -> Unit) {
     var name by remember { mutableStateOf("") }
     var tpl by remember { mutableStateOf(ProjectTemplate.STARTER) }
-    androidx.compose.material3.AlertDialog(
+    AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("New project") },
         text = {
             Column {
-                androidx.compose.material3.OutlinedTextField(name, { name = it }, label = { Text("Project name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(name, { name = it }, label = { Text("Project name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Row(Modifier.clickable { tpl = ProjectTemplate.STARTER }, verticalAlignment = Alignment.CenterVertically) {
                     RadioButton(tpl == ProjectTemplate.STARTER, { tpl = ProjectTemplate.STARTER }); Text("Starter (HTML, CSS, JS demo)")
                 }
@@ -116,13 +138,18 @@ private fun EditorPane(vm: AppViewModel) {
     var rename by remember { mutableStateOf(false) }
     var delete by remember { mutableStateOf(false) }
     var preview by remember { mutableStateOf(false) }
+    var browse by remember { mutableStateOf(false) }
+    val exportZip = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+        val p = vm.openProject
+        if (uri != null && p != null) vm.exportZip(p, uri)
+    }
     val project = vm.openProject ?: return
     val path = vm.openPath
 
-    Column(Modifier.fillMaxSize().imePadding()) {
+    Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { vm.closeProject() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back to projects") }
-            Column(Modifier.weight(1f).clickable { filesMenu = true }) {
+            Column(Modifier.weight(1f).clickable { browse = true }) {
                 Text(project, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text((path ?: "No file") + if (vm.dirty) " •" else "", style = MaterialTheme.typography.titleSmall)
             }
@@ -131,9 +158,8 @@ private fun EditorPane(vm: AppViewModel) {
             IconButton(onClick = { vm.save(); preview = true }) { Icon(Icons.Default.PlayArrow, "Preview") }
             IconButton(onClick = { vm.buildCurrentProject() }) { Icon(Icons.Default.Build, "Build APK") }
             DropdownMenu(expanded = filesMenu, onDismissRequest = { filesMenu = false }) {
-                vm.projectFiles.forEach { f ->
-                    DropdownMenuItem(text = { Text(f + if (f == path) "  ✓" else "") }, onClick = { filesMenu = false; vm.openFile(f) })
-                }
+                DropdownMenuItem(text = { Text("Browse files…") }, onClick = { filesMenu = false; browse = true })
+                DropdownMenuItem(text = { Text("Export project as ZIP…") }, onClick = { filesMenu = false; vm.save(); exportZip.launch("$project.zip") })
                 HorizontalDivider()
                 DropdownMenuItem(text = { Text("New file…") }, onClick = { filesMenu = false; newFile = true })
                 if (path != null) {
@@ -145,16 +171,74 @@ private fun EditorPane(vm: AppViewModel) {
         HorizontalDivider()
         if (path == null) {
             Text("This project has no files. Open the file menu to add one.", Modifier.padding(16.dp))
+        } else if (!vm.editable) {
+            Column(Modifier.padding(20.dp).weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("🗂", fontSize = 40.sp)
+                Text(vm.fileNote, style = MaterialTheme.typography.bodyMedium)
+            }
         } else {
             CodeEditor(vm.editor, path.substringAfterLast('.', ""), { vm.onEdit(it) }, Modifier.weight(1f))
             SymbolBar(vm.editor) { vm.onEdit(it) }
         }
     }
 
+    if (browse) FileBrowserDialog(vm.projectFiles, path, { browse = false }) { vm.openFile(it) }
     if (newFile) PromptDialog("New file", "Name, e.g. about.html or js/utils.js", "", "Create", { newFile = false }) { vm.newFile(it) }
     if (rename && path != null) PromptDialog("Rename file", "New name", path, "Rename", { rename = false }) { vm.renameCurrentFile(it) }
     if (delete && path != null) ConfirmDialog("Delete file?", path, "Delete", { delete = false }) { vm.deleteCurrentFile() }
     if (preview) PreviewDialog(vm.store.dir(project), if (path != null && path.endsWith(".html")) path else "index.html") { preview = false }
+}
+
+@Composable
+private fun FileBrowserDialog(files: List<String>, current: String?, onDismiss: () -> Unit, onOpen: (String) -> Unit) {
+    var query by remember { mutableStateOf("") }
+    val shown = files.filter { it.contains(query, ignoreCase = true) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Files (${files.size})") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(query, { query = it }, label = { Text("Search") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                LazyColumn(Modifier.heightIn(max = 360.dp)) {
+                    items(shown, key = { it }) { f ->
+                        val dir = f.substringBeforeLast('/', "")
+                        Column(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                                .background(if (f == current) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
+                                .clickable { onOpen(f); onDismiss() }.padding(10.dp),
+                        ) {
+                            Text(f.substringAfterLast('/'), style = MaterialTheme.typography.bodyLarge)
+                            if (dir.isNotEmpty()) Hint(dir)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
+    )
+}
+
+/** Same behaviour as the generated app: the project is served at the site root, unknown routes fall back to index.html. */
+private class ProjectPathHandler(private val dir: File) : WebViewAssetLoader.PathHandler {
+    override fun handle(path: String): WebResourceResponse? {
+        var p = path.trimStart('/').substringBefore('?').substringBefore('#')
+        if (p.split('/').any { it == ".." }) return null
+        if (p.isEmpty() || p.endsWith("/")) p += "index.html"
+        var f = File(dir, p)
+        if (f.isDirectory) f = File(f, "index.html")
+        if (!f.isFile && !p.substringAfterLast('/').contains('.')) f = File(dir, "index.html")
+        if (!f.isFile) return WebResourceResponse("text/plain", "utf-8", 404, "Not Found", emptyMap(), "Not found".byteInputStream())
+        val mime = when (f.extension.lowercase()) {
+            "html", "htm" -> "text/html"
+            "js", "mjs" -> "application/javascript"
+            "css" -> "text/css"
+            "json" -> "application/json"
+            "svg" -> "image/svg+xml"
+            "wasm" -> "application/wasm"
+            else -> MimeTypeMap.getSingleton().getMimeTypeFromExtension(f.extension.lowercase()) ?: "application/octet-stream"
+        }
+        return WebResourceResponse(mime, "utf-8", f.inputStream())
+    }
 }
 
 @SuppressLint("SetJavaScriptEnabled")
@@ -170,9 +254,7 @@ private fun PreviewDialog(dir: File, start: String, onClose: () -> Unit) {
                 AndroidView(
                     modifier = Modifier.fillMaxSize(),
                     factory = { ctx ->
-                        val loader = WebViewAssetLoader.Builder()
-                            .addPathHandler("/www/", WebViewAssetLoader.InternalStoragePathHandler(ctx, dir))
-                            .build()
+                        val loader = WebViewAssetLoader.Builder().addPathHandler("/", ProjectPathHandler(dir)).build()
                         WebView(ctx).apply {
                             settings.javaScriptEnabled = true
                             settings.domStorageEnabled = true
@@ -180,7 +262,7 @@ private fun PreviewDialog(dir: File, start: String, onClose: () -> Unit) {
                                 override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? =
                                     request?.let { loader.shouldInterceptRequest(it.url) }
                             }
-                            loadUrl("https://appassets.androidplatform.net/www/$start")
+                            loadUrl("https://appassets.androidplatform.net/$start")
                         }
                     },
                     onRelease = { it.destroy() },
