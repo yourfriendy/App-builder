@@ -40,9 +40,15 @@ One place for the plan. Items are ticked only after the code is written; "verifi
 - [x] New Menu and Earn tabs; Edit & rebuild keeps all new options
 
 ## Phase 7 · Ship
-- [ ] Core tests pass
-- [ ] CI builds both templates and the app
-- [ ] Release published
+- [x] Core tests pass
+- [x] CI builds both templates and the app
+- [x] Release published
+
+## Verification
+- Core: 21 unit tests pass.
+- CI run 9: both templates and the app compiled; released as v1.0.9.
+- Released templates patched and checked with apksigner, zipalign and aapt (test ads, AdSense-only, no ads).
+- **Not yet tried on a phone:** ads loading, consent form, toolbar/tabs/button, app lock, share/print, popups, magic fill, new builder tabs.
 
 ## Not in this round (and why)
 - Push notifications: needs your own Firebase project and a server to send from.
