@@ -71,7 +71,7 @@ class BuildEngine(private val ctx: Context) {
     fun build(input: BuildInput, log: (String) -> Unit): File {
         log("Reading template…")
         val template = try {
-            ctx.assets.open("template.apk").use { it.readBytes() }
+            ctx.assets.open(if (input.config.extras.effective().usesAds) "template-ads.apk" else "template.apk").use { it.readBytes() }
         } catch (e: Exception) {
             throw IllegalStateException("template.apk is missing from this build of the app. Build with Gradle (:builder:assembleDebug) so the template module is embedded.")
         }

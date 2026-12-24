@@ -43,6 +43,15 @@ In **My APKs**, *Edit & rebuild* reads the settings, icon and bundled files back
 
 Icons are from [Lucide](https://lucide.dev) (ISC License).
 
+## Monetization and native features
+
+- **Ads:** AdMob banner and interstitial, a consent form (UMP), test-ads mode, and AdSense on your own website through Google's WebView API for Ads. Apps with ads are built from a separate template that includes the Google Mobile Ads SDK; apps without ads contain no ad code. Follow AdSense/AdMob program policies.
+- **Menu:** top toolbar, up to five bottom tabs, floating WhatsApp/call/email/link button, exit confirmation.
+- **Native:** `navigator.share`, `window.print`, app lock, domain deep links, rating prompt, update/announcement popups from a JSON file, hidden page elements, text size, auto-reload.
+- **Magic fill:** reads the name, logo and color from a website.
+
+The plan and its status are in [PLAN.md](PLAN.md).
+
 ## Build it with GitHub Actions
 
 1. Push this repository to GitHub.

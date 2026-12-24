@@ -30,6 +30,7 @@ data class WebAppConfig(
     val microphone: Boolean = true,
     val location: Boolean = true,
     val vibrate: Boolean = true,
+    val extras: Extras = Extras(),
 ) {
     fun enabledPermissionGroups(): Set<String> = buildSet {
         if (notifications) add("notifications")
@@ -54,7 +55,8 @@ data class WebAppConfig(
             append("\"secure\":$secure,\"askDownloadLocation\":$askDownloadLocation,")
             append("\"injectCss\":${q(injectCss)},\"injectJs\":${q(injectJs)},")
             append("\"notifications\":$notifications,\"downloads\":$downloads,\"camera\":$camera,")
-            append("\"microphone\":$microphone,\"location\":$location,\"vibrate\":$vibrate")
+            append("\"microphone\":$microphone,\"location\":$location,\"vibrate\":$vibrate,")
+            append(extras.jsonFields())
             append("}")
         }
     }

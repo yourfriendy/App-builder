@@ -26,6 +26,9 @@ import com.webapkbuilder.app.ai.Provider
 import com.webapkbuilder.core.ApkInspector
 import com.webapkbuilder.core.ApkPatcher
 import com.webapkbuilder.core.ApkSigning
+import com.webapkbuilder.core.Extras
+import com.webapkbuilder.core.NavTab
+import com.webapkbuilder.core.SiteInfo
 import com.webapkbuilder.core.ProjectZip
 import com.webapkbuilder.core.WebAppConfig
 import java.io.File
@@ -64,6 +67,7 @@ class BuildForm {
     var askDownload by mutableStateOf(true)
     var injectCss by mutableStateOf("")
     var injectJs by mutableStateOf("")
+    var extras by mutableStateOf(Extras())
 
     var notifications by mutableStateOf(true)
     var downloads by mutableStateOf(true)
@@ -146,6 +150,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             else -> null
         }
         if (problem != null) { message = problem; buildStep = 0; return }
+        val extraProblem = f.extras.problem()
+        if (extraProblem != null) { message = extraProblem; buildStep = if (extraProblem.contains("tab", true) || extraProblem.contains("floating")) 2 else 4; return }
         showBuild = true
 
         building = true
@@ -178,6 +184,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             injectJs = f.injectJs,
             notifications = f.notifications, downloads = f.downloads, camera = f.camera,
             microphone = f.microphone, location = f.location, vibrate = f.vibrate,
+            extras = f.extras,
         )
         val pkg = f.packageName.trim()
         val label = f.name.trim()
@@ -229,6 +236,63 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val signer = try { ApkSigning.signerFingerprint(file) } catch (_: Exception) { null }
         val local = try { java.util.zip.ZipFile(file).use { it.getEntry("assets/www/index.html") != null } } catch (_: Exception) { false }
         return ApkInfo(file, label, info.packageName, info.versionName ?: "", file.length() / 1024, file.lastModified(), icon, signer, local)
+    }
+
+    // ---- magic fill: name, colour and logo from the website ------------------------------------------
+    var filling by mutableStateOf(false)
+
+    private fun download(address: String, limit: Int): Pair<ByteArray, String>? {
+        val c = java.net.URL(address).openConnection() as java.net.HttpURLConnection
+        c.connectTimeout = 10000
+        c.readTimeout = 15000
+        c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36")
+        if (c.responseCode != 200) return null
+        val out = java.io.ByteArrayOutputStream()
+        c.inputStream.use { input ->
+            val buf = ByteArray(16 * 1024)
+            while (out.size() < limit) {
+                val n = input.read(buf)
+                if (n < 0) break
+                out.write(buf, 0, n)
+            }
+        }
+        return out.toByteArray() to c.url.toString()
+    }
+
+    fun magicFill() {
+        val url = form.url.trim()
+        if (!(url.startsWith("http://") || url.startsWith("https://")) || url.substringAfter("://").isBlank()) { message = "Enter the website address first"; return }
+        if (filling) return
+        filling = true
+        val target = form
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val (bytes, finalUrl) = download(url, 1_500_000) ?: error("The website did not answer")
+                val info = SiteInfo.parse(String(bytes, Charsets.UTF_8), finalUrl)
+                var iconUri: Uri? = null
+                for (candidate in info.icons.take(5)) {
+                    val data = try { download(candidate, 4_000_000)?.first } catch (_: Exception) { null } ?: continue
+                    val bmp = android.graphics.BitmapFactory.decodeByteArray(data, 0, data.size) ?: continue
+                    if (bmp.width < 32) continue
+                    val dir = File(getApplication<Application>().filesDir, "icons").apply { mkdirs() }
+                    val f = File(dir, "site-${System.currentTimeMillis()}.png")
+                    f.writeBytes(IconRenderer.png(bmp))
+                    iconUri = Uri.fromFile(f)
+                    break
+                }
+                withContext(Dispatchers.Main) {
+                    info.title?.let { target.name = it; target.nameEdited = true }
+                    info.themeColor?.let { target.statusBarColor = it; target.splashColor = it }
+                    iconUri?.let { target.iconUri = it }
+                }
+                val found = listOfNotNull(info.title?.let { "name" }, iconUri?.let { "logo" }, info.themeColor?.let { "color" })
+                message = if (found.isEmpty()) "The website gave no details to fill in" else "Filled in: ${found.joinToString(", ")}"
+            } catch (e: Exception) {
+                message = "Could not read the website: ${e.message}"
+            } finally {
+                filling = false
+            }
+        }
     }
 
     // ---- edit & rebuild ----------------------------------------------------------------------------
@@ -294,6 +358,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     microphone = json.optBoolean("microphone", true)
                     location = json.optBoolean("location", true)
                     vibrate = json.optBoolean("vibrate", true)
+                    extras = readExtras(json)
                 }
                 withContext(Dispatchers.Main) {
                     form = next
@@ -313,6 +378,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 message = e.message ?: "Could not open this app for editing"
             }
         }
+    }
+
+    private fun readExtras(j: JSONObject): Extras {
+        val tabs = j.optJSONArray("tabs")
+        return Extras(
+            admobAppId = j.optString("admobAppId"), bannerAdId = j.optString("bannerAdId"), interstitialAdId = j.optString("interstitialAdId"),
+            bannerTop = j.optBoolean("bannerTop"), interstitialEvery = j.optInt("interstitialEvery", 4), interstitialGapSeconds = j.optInt("interstitialGapSeconds", 60),
+            adsenseWebView = j.optBoolean("adsenseWebView"), adConsent = j.optBoolean("adConsent", true), testAds = j.optBoolean("testAds"),
+            toolbar = j.optBoolean("toolbar"),
+            tabs = if (tabs == null) emptyList() else List(tabs.length()) { i -> tabs.getJSONObject(i).let { NavTab(it.optString("title"), it.optString("url"), it.optString("icon", "home")) } },
+            fabType = j.optString("fabType", "none"), fabValue = j.optString("fabValue"), confirmExit = j.optBoolean("confirmExit"),
+            ratePrompt = j.optBoolean("ratePrompt"), updateUrl = j.optString("updateUrl"), appLock = j.optBoolean("appLock"),
+            deepLinks = j.optBoolean("deepLinks"), hideSelectors = j.optString("hideSelectors"), textZoom = j.optInt("textZoom", 100),
+            offlineMessage = j.optString("offlineMessage"),
+        )
     }
 
     private fun nextVersion(v: String): String {

@@ -16,6 +16,8 @@ object ApkPatcher {
     const val PLACEHOLDER_PACKAGE = "com.placeholder.webapp"
     const val PLACEHOLDER_LABEL = "__WEBAPP_LABEL__"
     const val PLACEHOLDER_VERSION = "__VERSION_NAME__"
+    const val PLACEHOLDER_ADMOB = "__ADMOB_APP_ID__"
+    const val PLACEHOLDER_DEEPLINK = "__DEEPLINK_HOST__"
     private val PACKAGE_RE = Regex("^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+$")
 
     fun isValidPackage(p: String) = PACKAGE_RE.matches(p) && p.length <= 150
@@ -30,6 +32,10 @@ object ApkPatcher {
         val entries = ApkZip.read(template)
         entries.removeAll { it.name.startsWith("META-INF/") && SIGNATURE_FILE.matches(it.name) }
 
+        val extras = req.config.extras.effective()
+        require(extras.problem() == null) { extras.problem()!! }
+        val config = req.config.copy(extras = extras)
+
         val manifest = entries.firstOrNull { it.name == "AndroidManifest.xml" } ?: error("template has no AndroidManifest.xml")
         manifest.data = AxmlPatcher.patch(
             manifest.data,
@@ -38,14 +44,18 @@ object ApkPatcher {
                     PLACEHOLDER_PACKAGE to req.packageName,
                     PLACEHOLDER_LABEL to req.label,
                     PLACEHOLDER_VERSION to req.versionName,
+                    PLACEHOLDER_ADMOB to extras.admobAppId,
+                    PLACEHOLDER_DEEPLINK to (deepLinkHost(config) ?: "deeplink.invalid"),
                 ),
+                // with an AdMob id the SDK needs APPLICATION_ID; AdSense-only apps use the WebView integration flag
+                removeMetaData = setOf(if (extras.admobAppId.isBlank()) "com.google.android.gms.ads.APPLICATION_ID" else "com.google.android.gms.ads.INTEGRATION_MANAGER"),
                 removePermissions = Permissions.toRemove(req.config.enabledPermissionGroups()),
                 versionCode = req.versionCode,
             ),
         )
 
         entries.removeAll { it.name == "assets/webapp_config.json" || it.name.startsWith("assets/www/") }
-        entries.add(ApkEntry("assets/webapp_config.json", req.config.toJson().toByteArray(Charsets.UTF_8), false))
+        entries.add(ApkEntry("assets/webapp_config.json", config.toJson().toByteArray(Charsets.UTF_8), false))
         for ((path, bytes) in req.localFiles) {
             val clean = path.replace('\\', '/').trimStart('/')
             require(!clean.split('/').contains("..")) { "bad path: $path" }
@@ -66,6 +76,12 @@ object ApkPatcher {
     private val SIGNATURE_FILE = Regex("^META-INF/([^/]+\\.(SF|RSA|DSA|EC)|MANIFEST\\.MF)$", RegexOption.IGNORE_CASE)
     private val ICON_RE = Regex("^res/mipmap[^/]*/ic_launcher\\.png$")
     private val ICON_FALLBACK_RE = Regex("^res/.*ic_launcher.*\\.png$")
+
+    /** The website whose links should open in the app, or null. */
+    fun deepLinkHost(c: WebAppConfig): String? {
+        if (!c.extras.deepLinks || c.mode != "remote") return null
+        return c.url.substringAfter("://").substringBefore('/').substringBefore('?').substringBefore(':').lowercase().ifBlank { null }
+    }
 
     fun pngSize(png: ByteArray): Int? {
         if (png.size < 24 || png[1] != 'P'.code.toByte()) return null

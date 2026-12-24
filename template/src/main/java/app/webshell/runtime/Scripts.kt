@@ -33,6 +33,12 @@ object Scripts {
     });
   };
   window.Notification = WebApkNotification;
+  // Web Share and printing are missing in Android WebView: hand them to the system
+  if (!navigator.share) {
+    navigator.share = function (d) { d = d || {}; A.share(String(d.title || ''), String(d.text || ''), String(d.url || '')); return Promise.resolve(); };
+    navigator.canShare = function (d) { return !(d && d.files); };
+  }
+  window.print = function () { A.print(); };
   if (window.ServiceWorkerRegistration && ServiceWorkerRegistration.prototype) {
     ServiceWorkerRegistration.prototype.showNotification = function (title, options) {
       new WebApkNotification(title, options); return Promise.resolve();
@@ -47,6 +53,11 @@ object Scripts {
   }
 })();
 """
+
+    /** One rule per selector, so a single invalid selector does not disable the others. */
+    fun hide(selectors: String): String =
+        selectors.split('\n', ',').map { it.trim() }.filter { it.isNotEmpty() && !it.contains('{') && !it.contains('}') }
+            .joinToString("\n") { "$it{display:none !important}" }
 
     fun injectCss(css: String) =
         "(function(){var s=document.createElement('style');s.textContent=${JSONObject.quote(css)};(document.head||document.documentElement).appendChild(s);})();"

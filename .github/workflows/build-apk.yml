@@ -49,16 +49,14 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: ./gradlew :builder:assembleDebug :builder:assembleRelease --no-daemon
 
-      - name: Check that the template is embedded in the APK
+      - name: Check that both templates are embedded and keep their icon paths
         run: |
-          unzip -l builder/build/outputs/apk/release/builder-release.apk | grep -E "assets/template.apk" \
-            || { echo "::error::assets/template.apk is missing from the APK"; exit 1; }
-
-      - name: Check that the template keeps its launcher icon paths
-        run: |
-          unzip -p builder/build/outputs/apk/release/builder-release.apk assets/template.apk > "$RUNNER_TEMP/template.apk"
-          unzip -l "$RUNNER_TEMP/template.apk" | grep -E "res/mipmap[^ ]*/ic_launcher.png" \
-            || { echo "::error::template icons were renamed by resource shortening"; exit 1; }
+          for t in template.apk template-ads.apk; do
+            unzip -p builder/build/outputs/apk/release/builder-release.apk "assets/$t" > "$RUNNER_TEMP/$t" \
+              || { echo "::error::assets/$t is missing from the APK"; exit 1; }
+            unzip -l "$RUNNER_TEMP/$t" | grep -E "res/mipmap[^ ]*/ic_launcher.png" \
+              || { echo "::error::launcher icons of $t were renamed"; exit 1; }
+          done
 
       - name: Name the release APK
         run: cp builder/build/outputs/apk/release/builder-release.apk "WebApk-Builder-v1.0.${{ github.run_number }}.apk"

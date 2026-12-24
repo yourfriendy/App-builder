@@ -6,6 +6,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -201,6 +203,24 @@ fun <T> PillChoice(options: List<Pair<T, String>>, selected: T, onSelect: (T) ->
             Box(Modifier.weight(1f).height(36.dp).clip(RoundedCornerShape(11.dp)).background(bg).clickable { onSelect(value) }, contentAlignment = Alignment.Center) {
                 Text(label, style = MaterialTheme.typography.labelLarge, color = if (on) c.onPrimaryContainer else c.onSurfaceVariant, maxLines = 1)
             }
+        }
+    }
+}
+
+/** Horizontally scrolling section tabs. */
+@Composable
+fun ScrollTabs(labels: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
+    val c = MaterialTheme.colorScheme
+    Row(modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        labels.forEachIndexed { i, label ->
+            val on = i == selected
+            val bg by animateColorAsState(if (on) c.primaryContainer else c.surface, label = "tab")
+            Box(
+                Modifier.height(38.dp).clip(RoundedCornerShape(12.dp)).background(bg)
+                    .border(1.dp, if (on) Color.Transparent else c.outlineVariant, RoundedCornerShape(12.dp))
+                    .clickable { onSelect(i) }.padding(horizontal = 16.dp),
+                contentAlignment = Alignment.Center,
+            ) { Text(label, style = MaterialTheme.typography.labelLarge, color = if (on) c.onPrimaryContainer else c.onSurfaceVariant) }
         }
     }
 }

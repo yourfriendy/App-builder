@@ -104,8 +104,8 @@ fun BuildScreen(vm: AppViewModel, actions: ApkActions) {
                                 }
                             }
                         }
-                        PillChoice(
-                            listOf(0 to "App", 1 to "Design", 2 to "Features", 3 to "More"), vm.buildStep, { vm.buildStep = it },
+                        ScrollTabs(
+                            listOf("App", "Design", "Menu", "Features", "Earn", "More"), vm.buildStep, { vm.buildStep = it },
                             Modifier.padding(start = 14.dp, end = 14.dp, top = 14.dp),
                         )
                         AnimatedContent(
@@ -123,8 +123,10 @@ fun BuildScreen(vm: AppViewModel, actions: ApkActions) {
                                         if (!wide) PreviewCard(vm, icon, Modifier.fillMaxWidth(0.56f).align(Alignment.CenterHorizontally))
                                         AppearanceCard(vm, onColor)
                                     }
-                                    2 -> { FeaturesCard(vm); BehaviorCard(vm) }
-                                    else -> AdvancedCard(vm)
+                                    2 -> MenuCards(vm)
+                                    3 -> { FeaturesCard(vm); NativeCard(vm); BehaviorCard(vm) }
+                                    4 -> EarnCards(vm)
+                                    else -> { ContentCard(vm); AdvancedCard(vm) }
                                 }
                             }
                         }
@@ -177,6 +179,7 @@ private fun SourceCard(vm: AppViewModel, onZip: () -> Unit) {
                 f.url, { vm.onUrlChange(it) }, label = { Text("Website URL") }, singleLine = true, shape = fieldShape,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri), modifier = Modifier.fillMaxWidth(),
             )
+            SoftButton(if (vm.filling) "Reading the website…" else "Magic fill name, logo and color", { vm.magicFill() }, Modifier.fillMaxWidth(), enabled = !vm.filling, icon = Ico.Wand)
         } else {
             var open by remember { mutableStateOf(false) }
             Box {

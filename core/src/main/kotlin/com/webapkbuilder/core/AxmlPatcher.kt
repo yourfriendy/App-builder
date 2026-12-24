@@ -28,6 +28,8 @@ object AxmlPatcher {
         val replacements: List<Pair<String, String>> = emptyList(),
         /** <uses-permission> elements with these names are removed */
         val removePermissions: Set<String> = emptySet(),
+        /** <meta-data> elements with these names are removed */
+        val removeMetaData: Set<String> = emptySet(),
         val versionCode: Int? = null,
         /** test hook: force the string pool encoding (true = UTF-8, false = UTF-16) */
         val forceUtf8: Boolean? = null,
@@ -71,7 +73,8 @@ object AxmlPatcher {
                     val cb = ByteBuffer.wrap(chunk).order(ByteOrder.LITTLE_ENDIAN)
                     val elementName = strings.getOrNull(cb.getInt(20)) ?: ""
                     when {
-                        elementName == "uses-permission" && permissionName(cb, strings) in spec.removePermissions ->
+                        elementName == "uses-permission" && androidName(cb, strings) in spec.removePermissions ||
+                            elementName == "meta-data" && androidName(cb, strings) in spec.removeMetaData ->
                             skipNextEnd = true // drop this chunk and its END_ELEMENT
                         elementName == "manifest" && spec.versionCode != null -> {
                             setIntAttribute(cb, strings, "versionCode", spec.versionCode)
@@ -103,7 +106,7 @@ object AxmlPatcher {
         throw AxmlException("no string pool")
     }
 
-    private fun permissionName(cb: ByteBuffer, strings: List<String>): String? {
+    private fun androidName(cb: ByteBuffer, strings: List<String>): String? {
         val attrStart = 16 + u16(cb, 24)
         val attrSize = u16(cb, 26)
         val attrCount = u16(cb, 28)

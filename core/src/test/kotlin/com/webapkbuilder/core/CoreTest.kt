@@ -166,7 +166,57 @@ class CoreTest {
         assertFalse(key.fingerprint() == CertGen.generate().fingerprint())
     }
 
-    private fun permissionsOf(apk: ByteArray): Set<String> {
+    private fun extrasRequest(e: Extras) = BuildRequest(
+        packageName = "com.webapp.x", label = "X", config = WebAppConfig(url = "https://www.shop.example/a", name = "X", extras = e),
+    )
+
+    @Test fun admobIdAndDeepLinkHostAreWrittenIntoTheManifest() {
+        val e = Extras(admobAppId = "ca-app-pub-1234567890123456~1234567890", deepLinks = true)
+        val s = manifestStrings(ApkPatcher.patch(template, extrasRequest(e)))
+        assertTrue("ca-app-pub-1234567890123456~1234567890" in s)
+        assertTrue("www.shop.example" in s)
+        assertFalse(s.any { it.contains("__ADMOB") || it.contains("__DEEPLINK") })
+    }
+
+    @Test fun unusedAdMetaDataIsRemoved() {
+        val withId = metaDataOf(ApkPatcher.patch(template, extrasRequest(Extras(testAds = true))))
+        assertTrue("com.google.android.gms.ads.APPLICATION_ID" in withId)
+        assertFalse("com.google.android.gms.ads.INTEGRATION_MANAGER" in withId)
+        val adsense = metaDataOf(ApkPatcher.patch(template, extrasRequest(Extras(adsenseWebView = true))))
+        assertFalse("com.google.android.gms.ads.APPLICATION_ID" in adsense)
+        assertTrue("com.google.android.gms.ads.INTEGRATION_MANAGER" in adsense)
+    }
+
+    @Test fun badAdSettingsAreRejected() {
+        assertTrue(Extras(bannerAdId = "ca-app-pub-1234567890123456/1234567890").problem() != null)
+        assertTrue(Extras(admobAppId = "nope").problem() != null)
+        assertTrue(Extras(tabs = listOf(NavTab("", "x", "home"))).problem() != null)
+        assertTrue(Extras(testAds = true).problem() == null)
+        assertEquals(Extras.TEST_APP_ID, Extras(testAds = true).effective().admobAppId)
+    }
+
+    @Test fun extrasAreSerialized() {
+        val j = WebAppConfig(extras = Extras(tabs = listOf(NavTab("Home", "/", "home")), textZoom = 120)).toJson()
+        assertTrue(j.contains("\"tabs\":[{\"title\":\"Home\",\"url\":\"/\",\"icon\":\"home\"}]") && j.contains("\"textZoom\":120"))
+    }
+
+    @Test fun siteInfoIsParsed() {
+        val i = SiteInfo.parse(
+            "<title>Shop &amp; Co | Home</title><meta name='theme-color' content='#f60'>" +
+                "<link rel=\"icon\" sizes=\"32x32\" href=\"/i32.png\"><link rel=apple-touch-icon href=\"img/touch.png\">",
+            "https://shop.example",
+        )
+        assertEquals("Shop & Co", i.title)
+        assertEquals("#FF6600", i.themeColor)
+        assertEquals("https://shop.example/img/touch.png", i.icons.first())
+        assertEquals("https://shop.example/favicon.ico", i.icons.last())
+    }
+
+    private fun metaDataOf(apk: ByteArray) = namesOf(apk, "meta-data")
+
+    private fun permissionsOf(apk: ByteArray): Set<String> = namesOf(apk, "uses-permission")
+
+    private fun namesOf(apk: ByteArray, element: String): Set<String> {
         // use aapt-independent check: count uses-permission elements through the raw chunk walk
         val m = ApkZip.read(apk).first { it.name == "AndroidManifest.xml" }.data
         val strings = AxmlPatcher.readStrings(m)
@@ -176,9 +226,12 @@ class CoreTest {
         while (pos + 8 <= m.size) {
             val type = b.getShort(pos).toInt() and 0xFFFF
             val size = b.getInt(pos + 4)
-            if (type == 0x0102 && strings[b.getInt(pos + 20)] == "uses-permission") {
-                val attr = pos + 16 + (b.getShort(pos + 24).toInt() and 0xFFFF)
-                found.add(strings[b.getInt(attr + 8)])
+            if (type == 0x0102 && strings[b.getInt(pos + 20)] == element) {
+                val first = pos + 16 + (b.getShort(pos + 24).toInt() and 0xFFFF)
+                for (n in 0 until b.getShort(pos + 28)) {
+                    val attr = first + n * 20
+                    if (strings[b.getInt(attr + 4)] == "name") found.add(strings[b.getInt(attr + 8)])
+                }
             }
             pos += size
         }

@@ -8,14 +8,18 @@ plugins {
 // as assets/template.apk, and the on-device builder patches + signs a copy of it for every build.
 val templateAssetsDir = layout.buildDirectory.dir("generated/templateAssets")
 val embedTemplate = tasks.register<Copy>("embedTemplate") {
-    dependsOn(":template:assembleRelease")
-    from(rootProject.layout.projectDirectory.dir("template/build/outputs/apk/release")) {
+    dependsOn(":template:assemblePlainRelease", ":template:assembleAdsRelease")
+    from(rootProject.layout.projectDirectory.dir("template/build/outputs/apk/plain/release")) {
         include("*.apk")
         rename { "template.apk" }
     }
+    from(rootProject.layout.projectDirectory.dir("template/build/outputs/apk/ads/release")) {
+        include("*.apk")
+        rename { "template-ads.apk" }
+    }
     into(templateAssetsDir)
     doLast {
-        check(templateAssetsDir.get().file("template.apk").asFile.exists()) { "template.apk was not produced by :template:assembleRelease" }
+        for (name in listOf("template.apk", "template-ads.apk")) check(templateAssetsDir.get().file(name).asFile.exists()) { "$name was not produced by :template" }
     }
 }
 // every task that packages assets must wait for the template

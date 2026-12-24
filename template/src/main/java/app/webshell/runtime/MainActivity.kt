@@ -3,6 +3,13 @@ package app.webshell.runtime
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.app.AlertDialog
+import android.app.KeyguardManager
+import android.net.ConnectivityManager
+import android.net.Network
+import android.os.SystemClock
+import android.print.PrintAttributes
+import android.print.PrintManager
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.ActivityInfo
@@ -73,6 +80,13 @@ class MainActivity : Activity() {
     private var nextDownloadId = 100
     private lateinit var splash: View
     private var splashHidden = false
+    private lateinit var shell: Shell
+    private lateinit var ads: Ads
+    private lateinit var column: LinearLayout
+    private lateinit var bannerBox: FrameLayout
+    private var lockView: View? = null
+    private var backgroundAt = 0L
+    private var networkCallback: ConnectivityManager.NetworkCallback? = null
 
     private val assetLoader by lazy {
         WebViewAssetLoader.Builder().addPathHandler("/", SitePathHandler(this)).build()
@@ -85,10 +99,78 @@ class MainActivity : Activity() {
         cfg = AppConfig.load(this)
         baseHost = Uri.parse(cfg.startUrl).host
         applyWindowOptions()
+        shell = Shell(this, cfg)
         buildUi()
         setupWebView()
+        ads = Ads(this, cfg)
+        ads.start(bannerBox, webView)
         if (savedInstanceState != null) webView.restoreState(savedInstanceState)
-        if (webView.url == null) webView.loadUrl(cfg.startUrl)
+        val link = deepLink(intent)
+        if (link != null) webView.loadUrl(link) else if (webView.url == null) webView.loadUrl(cfg.startUrl)
+        if (cfg.appLock) lock()
+        if (savedInstanceState == null) {
+            if (cfg.ratePrompt) Engage.maybeAskForRating(this)
+            if (cfg.updateUrl.startsWith("https://")) Engage.check(this, cfg.updateUrl)
+        }
+    }
+
+    private fun deepLink(intent: Intent?): String? {
+        val uri = intent?.data ?: return null
+        val web = uri.scheme == "http" || uri.scheme == "https"
+        return if (web && isInternal(uri.host)) uri.toString() else null
+    }
+
+    override fun onNewIntent(intent: Intent?) {
+        super.onNewIntent(intent)
+        deepLink(intent)?.let { webView.loadUrl(it) }
+    }
+
+    // ---- app lock (phone screen lock / fingerprint) ----------------------------------------------
+
+    private fun lock() {
+        val keyguard = getSystemService(KeyguardManager::class.java)
+        if (!keyguard.isDeviceSecure || lockView != null) return
+        val cover = View(this).apply { setBackgroundColor(0xFF101217.toInt()); isClickable = true }
+        lockView = cover
+        root.addView(cover, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        val ask = keyguard.createConfirmDeviceCredentialIntent(applicationInfo.loadLabel(packageManager), "Unlock to continue")
+        if (ask != null) startActivityForResult(ask, REQ_LOCK)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (cfg.appLock && backgroundAt > 0 && SystemClock.elapsedRealtime() - backgroundAt > 30_000) lock()
+        // reload by itself when the connection comes back
+        val cm = getSystemService(ConnectivityManager::class.java)
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                runOnUiThread { if (loadFailed) retry() }
+            }
+        }
+        try {
+            cm.registerDefaultNetworkCallback(callback)
+            networkCallback = callback
+        } catch (_: Exception) {
+        }
+    }
+
+    override fun onStop() {
+        backgroundAt = SystemClock.elapsedRealtime()
+        networkCallback?.let { try { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(it) } catch (_: Exception) { } }
+        networkCallback = null
+        super.onStop()
+    }
+
+    private fun retry() {
+        loadFailed = false
+        offline.visibility = View.GONE
+        if (webView.url != null) webView.reload() else webView.loadUrl(cfg.startUrl)
+    }
+
+    private fun sharePage(title: String?, text: String?, url: String?) {
+        val body = listOfNotNull(text?.takeIf { it.isNotBlank() }, url?.takeIf { it.startsWith("http") && !it.contains(AppConfig.ASSET_HOST) }).joinToString("\n")
+        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, body.ifEmpty { title ?: cfg.name }).putExtra(Intent.EXTRA_SUBJECT, title)
+        openExternally(Intent.createChooser(send, "Share"))
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -99,15 +181,18 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         webView.onResume()
+        ads.resume()
     }
 
     override fun onPause() {
+        ads.pause()
         webView.onPause()
         CookieManager.getInstance().flush()
         super.onPause()
     }
 
     override fun onDestroy() {
+        ads.destroy()
         root.removeAllViews()
         webView.destroy()
         super.onDestroy()
@@ -122,6 +207,8 @@ class MainActivity : Activity() {
         when {
             customView != null -> chrome.onHideCustomView()
             webView.canGoBack() -> webView.goBack()
+            cfg.confirmExit -> AlertDialog.Builder(this).setMessage("Close the app?")
+                .setPositiveButton("Close") { _, _ -> finish() }.setNegativeButton("Stay", null).show().let { }
             else -> super.onBackPressed()
         }
     }
@@ -177,10 +264,11 @@ class MainActivity : Activity() {
             setOnRefreshListener { webView.reload() }
             setOnChildScrollUpCallback { _, _ -> webView.scrollY > 0 }
         }
-        root.addView(refresh, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        val page = FrameLayout(this)
+        page.addView(refresh, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
 
         progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100; visibility = View.GONE }
-        root.addView(progress, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(3)))
+        page.addView(progress, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(3)))
 
         offline = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -189,7 +277,7 @@ class MainActivity : Activity() {
             visibility = View.GONE
             isClickable = true
             addView(TextView(context).apply {
-                text = "Can't load this page.\nCheck your connection and try again."
+                text = cfg.offlineMessage.ifBlank { "Can't load this page.\nCheck your connection and try again." }
                 textSize = 16f
                 gravity = Gravity.CENTER
                 setTextColor(Color.DKGRAY)
@@ -197,14 +285,29 @@ class MainActivity : Activity() {
             })
             addView(Button(context).apply {
                 text = "Retry"
-                setOnClickListener {
-                    loadFailed = false
-                    offline.visibility = View.GONE
-                    if (webView.url != null) webView.reload() else webView.loadUrl(cfg.startUrl)
-                }
+                setOnClickListener { retry() }
             })
         }
-        root.addView(offline, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        page.addView(offline, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        shell.fab { url -> if (cfg.fabType == "link") { if (!handleUrl(Uri.parse(url))) webView.loadUrl(url) } else openExternally(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+            ?.let { page.addView(it) }
+
+        column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val full = ViewGroup.LayoutParams.MATCH_PARENT
+        val wrap = ViewGroup.LayoutParams.WRAP_CONTENT
+        bannerBox = FrameLayout(this)
+        if (cfg.toolbar) {
+            column.addView(shell.toolbar(
+                { if (webView.canGoBack()) webView.goBack() },
+                { retry() },
+                { sharePage(webView.title, null, webView.url) },
+            ), LinearLayout.LayoutParams(full, wrap))
+        }
+        if (cfg.bannerTop) column.addView(bannerBox, LinearLayout.LayoutParams(full, wrap))
+        column.addView(page, LinearLayout.LayoutParams(full, 0, 1f))
+        if (cfg.tabs.isNotEmpty()) column.addView(shell.tabBar { webView.loadUrl(it) }, LinearLayout.LayoutParams(full, wrap))
+        if (!cfg.bannerTop) column.addView(bannerBox, LinearLayout.LayoutParams(full, wrap))
+        root.addView(column, FrameLayout.LayoutParams(full, full))
         splash = buildSplash()
         if (cfg.splash) {
             root.addView(splash, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
@@ -265,6 +368,7 @@ class MainActivity : Activity() {
             s.setSupportZoom(false)
         }
         s.userAgentString = userAgent(s.userAgentString)
+        s.textZoom = cfg.textZoom.coerceIn(50, 200)
 
         CookieManager.getInstance().apply {
             setAcceptCookie(true)
@@ -317,9 +421,17 @@ class MainActivity : Activity() {
             offline.visibility = if (loadFailed) View.VISIBLE else View.GONE
             if (loadFailed || view == null || !cfg.javascript) return
             view.evaluateJavascript(Scripts.polyfill(cfg.notifications), null)
-            if (cfg.injectCss.isNotBlank()) view.evaluateJavascript(Scripts.injectCss(cfg.injectCss), null)
+            val css = listOf(Scripts.hide(cfg.hideSelectors), cfg.injectCss).filter { it.isNotBlank() }.joinToString("\n")
+            if (css.isNotBlank()) view.evaluateJavascript(Scripts.injectCss(css), null)
+            shell.onPage(view.title, view.canGoBack())
             if (cfg.injectJs.isNotBlank()) view.evaluateJavascript(Scripts.injectJs(cfg.injectJs), null)
             CookieManager.getInstance().flush()
+        }
+
+        override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
+            shell.onUrl(url)
+            shell.onPage(view?.title, view?.canGoBack() == true)
+            if (!isReload) ads.onNavigation()
         }
 
         override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: android.webkit.WebResourceError?) {
@@ -378,6 +490,10 @@ class MainActivity : Activity() {
             progress.visibility = if (newProgress in 1..99) View.VISIBLE else View.GONE
         }
 
+        override fun onReceivedTitle(view: WebView?, title: String?) {
+            shell.onPage(title, view?.canGoBack() == true)
+        }
+
         override fun onShowFileChooser(
             webView: WebView?, filePathCallback: ValueCallback<Array<Uri>>?, fileChooserParams: FileChooserParams?,
         ): Boolean {
@@ -415,7 +531,7 @@ class MainActivity : Activity() {
             customView = view
             customViewCallback = callback
             root.addView(view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-            refresh.visibility = View.GONE
+            column.visibility = View.GONE
             enterImmersive()
         }
 
@@ -425,7 +541,7 @@ class MainActivity : Activity() {
             customView = null
             customViewCallback?.onCustomViewHidden()
             customViewCallback = null
-            refresh.visibility = View.VISIBLE
+            column.visibility = View.VISIBLE
             if (!cfg.fullscreen) WindowCompat.getInsetsController(window, window.decorView).show(WindowInsetsCompat.Type.systemBars())
         }
     }
@@ -481,6 +597,14 @@ class MainActivity : Activity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQ_LOCK) {
+            if (resultCode == RESULT_OK) {
+                lockView?.let { root.removeView(it) }
+                lockView = null
+                backgroundAt = 0
+            } else finish()
+            return
+        }
         if (requestCode == REQ_TREE) {
             val cb = treeCallback
             treeCallback = null
@@ -624,6 +748,20 @@ class MainActivity : Activity() {
         }
 
         @JavascriptInterface
+        fun share(title: String?, text: String?, url: String?) {
+            if (trusted()) runOnUiThread { sharePage(title, text, url) }
+        }
+
+        @JavascriptInterface
+        fun print() {
+            if (!trusted()) return
+            runOnUiThread {
+                val job = cfg.name.ifBlank { "Page" }
+                getSystemService(PrintManager::class.java).print(job, webView.createPrintDocumentAdapter(job), PrintAttributes.Builder().build())
+            }
+        }
+
+        @JavascriptInterface
         fun toast(msg: String?) {
             if (trusted() && msg != null) runOnUiThread { this@MainActivity.toast(msg.take(200)) }
         }
@@ -636,5 +774,6 @@ class MainActivity : Activity() {
         const val REQ_NOTIF = 1004
         const val REQ_STORAGE = 1005
         const val REQ_TREE = 1006
+        const val REQ_LOCK = 1007
     }
 }

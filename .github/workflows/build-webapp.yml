@@ -43,7 +43,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
 
       - name: Build template app and CLI
-        run: ./gradlew :template:assembleRelease :cli:installDist --no-daemon
+        run: ./gradlew :template:assemblePlainRelease :cli:installDist --no-daemon
 
       - name: Build the web app APK
         env:
@@ -56,7 +56,7 @@ jobs:
           INPUT_DESKTOP: ${{ inputs.desktop_site }}
           SIGNING_KEY_B64: ${{ secrets.WEBAPK_KEY_BASE64 }}   # optional: key exported from the app
         run: |
-          args=(--template template/build/outputs/apk/release/template-release-unsigned.apk
+          args=(--template template/build/outputs/apk/plain/release/template-plain-release-unsigned.apk
                 --url "$INPUT_URL" --name "$INPUT_NAME" --permissions "${INPUT_PERMS:-all}"
                 --version-code "$(( $(date +%s) / 60 ))" --out webapp.apk --key "$RUNNER_TEMP/key.bin")
           [ -n "$INPUT_PACKAGE" ] && args+=(--package "$INPUT_PACKAGE")

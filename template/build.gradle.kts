@@ -5,7 +5,7 @@ plugins {
 
 android {
     namespace = "app.webshell.runtime"
-    compileSdk = 34
+    compileSdk = 35
 
     defaultConfig {
         // These three values are placeholders: the builder patches them inside the compiled APK.
@@ -14,6 +14,12 @@ android {
         versionName = "__VERSION_NAME__"
         minSdk = 24
         targetSdk = 34
+    }
+    // "plain" has no ad code at all; "ads" adds Google Mobile Ads + consent. The builder picks one per app.
+    flavorDimensions += "ads"
+    productFlavors {
+        create("plain") { dimension = "ads" }
+        create("ads") { dimension = "ads" }
     }
     buildTypes {
         release { isMinifyEnabled = false } // keep resource paths and @JavascriptInterface stable
@@ -30,4 +36,6 @@ dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.swiperefreshlayout:swiperefreshlayout:1.1.0")
     implementation("androidx.webkit:webkit:1.11.0")
+    "adsImplementation"("com.google.android.gms:play-services-ads:24.5.0")
+    "adsImplementation"("com.google.android.ump:user-messaging-platform:3.2.0")
 }

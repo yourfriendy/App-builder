@@ -33,6 +33,34 @@ class AppConfig(j: JSONObject) {
     val location = j.optBoolean("location", true)
     val vibrate = j.optBoolean("vibrate", true)
 
+    // ads
+    val bannerAdId: String = j.optString("bannerAdId", "")
+    val interstitialAdId: String = j.optString("interstitialAdId", "")
+    val bannerTop = j.optBoolean("bannerTop", false)
+    val interstitialEvery = j.optInt("interstitialEvery", 4)
+    val interstitialGapSeconds = j.optInt("interstitialGapSeconds", 60)
+    val adsenseWebView = j.optBoolean("adsenseWebView", false)
+    val adConsent = j.optBoolean("adConsent", true)
+
+    // navigation
+    val toolbar = j.optBoolean("toolbar", false)
+    val tabs: List<Tab> = j.optJSONArray("tabs")?.let { a ->
+        List(a.length()) { i -> a.getJSONObject(i).let { Tab(it.optString("title"), it.optString("url"), it.optString("icon")) } }
+    } ?: emptyList()
+    val fabType: String = j.optString("fabType", "none")
+    val fabValue: String = j.optString("fabValue", "")
+    val confirmExit = j.optBoolean("confirmExit", false)
+
+    // engagement, security, content
+    val ratePrompt = j.optBoolean("ratePrompt", false)
+    val updateUrl: String = j.optString("updateUrl", "")
+    val appLock = j.optBoolean("appLock", false)
+    val hideSelectors: String = j.optString("hideSelectors", "")
+    val textZoom = j.optInt("textZoom", 100)
+    val offlineMessage: String = j.optString("offlineMessage", "")
+
+    class Tab(val title: String, val url: String, val icon: String)
+
     val startUrl: String get() = if (mode == "local") LOCAL_START else url
 
     companion object {
