@@ -4,6 +4,24 @@ import org.json.JSONObject
 
 /** JavaScript injected into the page. */
 object Scripts {
+    /** window.AppDB: a real SQLite database stored on the phone. */
+    const val DATABASE = """
+(function () {
+  if (window.AppDB || !window.AndroidApp) return;
+  function call(sql, params) {
+    return new Promise(function (resolve, reject) {
+      var r = JSON.parse(window.AndroidApp.sql(String(sql), JSON.stringify(params || [])));
+      if (r.error) reject(new Error(r.error)); else resolve(r);
+    });
+  }
+  window.AppDB = {
+    query: function (sql, params) { return call(sql, params).then(function (r) { return r.rows; }); },
+    run: function (sql, params) { return call(sql, params).then(function (r) { return { changes: r.changes, lastId: r.lastId }; }); }
+  };
+  window.dispatchEvent(new Event('appdbready'));
+})();
+"""
+
     /** Gives pages the standard Web Notification API (WebView has none) and routes it to Android notifications. */
     fun polyfill(notificationsEnabled: Boolean) = """
 (function () {

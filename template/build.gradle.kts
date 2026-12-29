@@ -21,6 +21,10 @@ android {
         create("plain") { dimension = "ads" }
         create("ads") { dimension = "ads" }
     }
+    sourceSets {
+        getByName("plain") { java.srcDirs("src/noads/java", "src/noserver/java") }
+        getByName("ads") { java.srcDirs("src/ads/java", "src/noserver/java") }
+    }
     buildTypes {
         release { isMinifyEnabled = false } // keep resource paths and @JavascriptInterface stable
     }

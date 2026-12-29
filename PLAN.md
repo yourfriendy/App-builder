@@ -50,7 +50,30 @@ One place for the plan. Items are ticked only after the code is written; "verifi
 - Released templates patched and checked with apksigner, zipalign and aapt (test ads, AdSense-only, no ads).
 - **Not yet tried on a phone:** ads loading, consent form, toolbar/tabs/button, app lock, share/print, popups, magic fill, new builder tabs.
 
+## Round 2 · Backends and add-ons (downloaded only when wanted)
+- [ ] SQL database (SQLite) for any app: `AppDB.query(sql, params)`
+- [ ] Add-on manager in the builder: download, verify, delete
+- [ ] Python backend add-on (Flask/WSGI, SQLite)
+- [ ] PHP backend add-on (SQLite)
+- [ ] Projects with `server/` files detected, imported and editable
+- [ ] Emulator test in CI that starts each backend app and calls it
+- [ ] Extra Python packages from PyPI (pure-Python)
+- [ ] Public link (ngrok) for backend apps
+- [ ] Node.js backend add-on
+
 ## Not in this round (and why)
 - Push notifications: needs your own Firebase project and a server to send from.
 - In-app purchases, Play Store `.aab` upload: need Play Console setup; APKs built here are for direct install.
 - iOS: different platform, needs a Mac build.
+
+## Handoff (branch `addons`, not released; `main` = v1.0.9 is untouched)
+Written, never compiled: SQLite bridge (`Database.kt`), `server-python/`, `server-php/`, `template/src/{noads,noserver,server}`.
+Tested on desktop only: `bootstrap.py` with `samples/python`, `router.php` with `samples/php`.
+
+Next, in order:
+1. `.github/workflows/addons.yml`: run `server-php/fetch-php.sh`, build both add-ons (`-PserverAbis=x86_64` for test, needs Python 3.11), emulator test expecting logcat `SELFTEST 200`, then publish arm64 APKs + `addons.json` (name, size, sha256) to release tag `addons` with `make_latest: false`.
+2. CLI `--runtime python|php` (config `mode: "server"`); `ApkPatcher` requires `server/app.py` or `index.php`; `ProjectZip` must use that folder's parent as root; `ProjectStore.isText` += py, php.
+3. Builder: add-on download/delete screen, pick the add-on template in `BuildEngine`, `sqlite` switch in `Extras`.
+4. Later: PyPI packages, ngrok, Node.js.
+
+Working rule: keep tool output short (quiet flags, `tail`, read only the lines needed, no large searches).

@@ -61,7 +61,9 @@ class AppConfig(j: JSONObject) {
 
     class Tab(val title: String, val url: String, val icon: String)
 
-    val startUrl: String get() = if (mode == "local") LOCAL_START else url
+    val startUrl: String get() = if (mode == "local" || mode == "server") LOCAL_START else url
+
+    val sqlite = j.optBoolean("sqlite", false)
 
     companion object {
         const val ASSET_HOST = "appassets.androidplatform.net"

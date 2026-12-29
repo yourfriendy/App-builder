@@ -81,6 +81,10 @@ class MainActivity : Activity() {
     private lateinit var splash: View
     private var splashHidden = false
     private lateinit var shell: Shell
+    private lateinit var backend: Backend
+    /** where the pages come from; a local server replaces it when the app has a backend */
+    private var home = ""
+    private val database by lazy { Database(this) }
     private lateinit var ads: Ads
     private lateinit var column: LinearLayout
     private lateinit var bannerBox: FrameLayout
@@ -97,7 +101,9 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         cfg = AppConfig.load(this)
-        baseHost = Uri.parse(cfg.startUrl).host
+        home = cfg.startUrl
+        baseHost = Uri.parse(home).host
+        backend = Backend(this, cfg)
         applyWindowOptions()
         shell = Shell(this, cfg)
         buildUi()
@@ -106,12 +112,28 @@ class MainActivity : Activity() {
         ads.start(bannerBox, webView)
         if (savedInstanceState != null) webView.restoreState(savedInstanceState)
         val link = deepLink(intent)
-        if (link != null) webView.loadUrl(link) else if (webView.url == null) webView.loadUrl(cfg.startUrl)
+        if (cfg.mode == "server") startBackend()
+        else if (link != null) webView.loadUrl(link) else if (webView.url == null) webView.loadUrl(home)
         if (cfg.appLock) lock()
         if (savedInstanceState == null) {
             if (cfg.ratePrompt) Engage.maybeAskForRating(this)
             if (cfg.updateUrl.startsWith("https://")) Engage.check(this, cfg.updateUrl)
         }
+    }
+
+    private fun startBackend() {
+        backend.start({ url, token ->
+            home = url
+            baseHost = "127.0.0.1"
+            currentHost = "127.0.0.1"
+            CookieManager.getInstance().setCookie(url, "${ServerCookie.NAME}=$token; Path=/")
+            webView.loadUrl(url)
+        }, { message ->
+            hideSplash()
+            loadFailed = true
+            (offline as LinearLayout).let { (it.getChildAt(0) as TextView).text = message }
+            offline.visibility = View.VISIBLE
+        })
     }
 
     private fun deepLink(intent: Intent?): String? {
@@ -164,7 +186,7 @@ class MainActivity : Activity() {
     private fun retry() {
         loadFailed = false
         offline.visibility = View.GONE
-        if (webView.url != null) webView.reload() else webView.loadUrl(cfg.startUrl)
+        if (webView.url != null) webView.reload() else webView.loadUrl(home)
     }
 
     private fun sharePage(title: String?, text: String?, url: String?) {
@@ -193,6 +215,7 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         ads.destroy()
+        backend.stop()
         root.removeAllViews()
         webView.destroy()
         super.onDestroy()
@@ -411,7 +434,10 @@ class MainActivity : Activity() {
         override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
             loadFailed = false
             currentHost = url?.let { Uri.parse(it).host }
-            if (cfg.javascript) view?.evaluateJavascript(Scripts.polyfill(cfg.notifications), null)
+            if (cfg.javascript) {
+                view?.evaluateJavascript(Scripts.polyfill(cfg.notifications), null)
+                if (cfg.sqlite) view?.evaluateJavascript(Scripts.DATABASE, null)
+            }
         }
 
         override fun onPageFinished(view: WebView?, url: String?) {
@@ -746,6 +772,10 @@ class MainActivity : Activity() {
             val d = ms.coerceIn(1, 2000)
             if (Build.VERSION.SDK_INT >= 26) v.vibrate(VibrationEffect.createOneShot(d, VibrationEffect.DEFAULT_AMPLITUDE)) else v.vibrate(d)
         }
+
+        @JavascriptInterface
+        fun sql(statement: String?, params: String?): String =
+            if (cfg.sqlite && trusted() && statement != null) database.run(statement, params ?: "[]") else Database.error("The database is not enabled for this page")
 
         @JavascriptInterface
         fun share(title: String?, text: String?, url: String?) {

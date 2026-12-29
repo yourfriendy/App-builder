@@ -1,0 +1,79 @@
+package app.webshell.runtime
+
+import android.content.Context
+import android.util.Log
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.InetSocketAddress
+import java.net.ServerSocket
+import java.net.Socket
+import java.net.URL
+import java.security.SecureRandom
+
+/** Shared by the backend add-ons: unpacks the project, picks a port and checks that the server answers. */
+object ServerSupport {
+    const val TAG = "WebAppServer"
+    const val COOKIE = "__app"
+
+    /** Copies assets/www to private storage, again after every app update. User data lives elsewhere and is kept. */
+    fun unpackSite(ctx: Context): File {
+        val site = File(ctx.filesDir, "site")
+        val stamp = ctx.packageManager.getPackageInfo(ctx.packageName, 0).lastUpdateTime.toString()
+        val marker = File(ctx.filesDir, "site.stamp")
+        if (site.isDirectory && marker.exists() && marker.readText() == stamp) return site
+        site.deleteRecursively()
+        copy(ctx, "www", site)
+        marker.writeText(stamp)
+        return site
+    }
+
+    private fun copy(ctx: Context, path: String, target: File) {
+        val children = ctx.assets.list(path) ?: emptyArray()
+        if (children.isEmpty()) {
+            target.parentFile?.mkdirs()
+            try {
+                ctx.assets.open(path).use { input -> target.outputStream().use { input.copyTo(it) } }
+            } catch (_: java.io.FileNotFoundException) {
+                target.mkdirs()
+            }
+        } else {
+            target.mkdirs()
+            for (c in children) copy(ctx, "$path/$c", File(target, c))
+        }
+    }
+
+    fun dataDir(ctx: Context): File = File(ctx.filesDir, "appdata").apply { mkdirs() }
+
+    fun freePort(): Int = ServerSocket(0).use { it.localPort }
+
+    /** Random secret sent as a cookie by the WebView, so other apps on the phone cannot call the server. */
+    fun token(): String = ByteArray(24).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
+
+    fun waitForPort(port: Int, millis: Long): Boolean {
+        val end = System.currentTimeMillis() + millis
+        while (System.currentTimeMillis() < end) {
+            try {
+                Socket().use { it.connect(InetSocketAddress("127.0.0.1", port), 300) }
+                return true
+            } catch (_: Exception) {
+                Thread.sleep(150)
+            }
+        }
+        return false
+    }
+
+    /** One request to the start page; the result goes to logcat (also used by the automated test). */
+    fun selfTest(url: String, token: String) {
+        try {
+            val c = URL(url).openConnection() as HttpURLConnection
+            c.setRequestProperty("Cookie", "$COOKIE=$token")
+            c.connectTimeout = 5000
+            c.readTimeout = 15000
+            val code = c.responseCode
+            val body = (if (code < 400) c.inputStream else c.errorStream)?.bufferedReader()?.use { it.readText() } ?: ""
+            Log.i(TAG, "SELFTEST $code ${body.replace('\n', ' ').take(160)}")
+        } catch (e: Exception) {
+            Log.e(TAG, "SELFTEST failed: $e")
+        }
+    }
+}

@@ -6,4 +6,4 @@ dependencyResolutionManagement {
     repositories { google(); mavenCentral() }
 }
 rootProject.name = "WebApkBuilder"
-include(":core", ":cli", ":template", ":builder")
+include(":core", ":cli", ":template", ":builder", ":server-python", ":server-php")
