@@ -24,6 +24,8 @@ export ac_cv_func_res_nsearch=no ac_cv_func_res_search=no ac_cv_func_dns_search=
 export SQLITE_CFLAGS="-I$prefix/include" SQLITE_LIBS="-L$prefix/lib -lsqlite3 -lm -ldl"
 ./configure --host="$triple" --disable-all --enable-cli --disable-cgi --disable-phpdbg --without-pear \
   --enable-pdo --with-pdo-sqlite --with-sqlite3 --enable-session --enable-filter --enable-ctype --enable-tokenizer >configure.log
+# Android has no resolver API: build without dns_get_record() and friends (gethostbyname still works)
+sed -i -E 's@^#define (HAVE_(RES_[A-Z_]+|DNS_[A-Z_]+|FULL_DNS_FUNCS|DN_[A-Z_]+)) .*@/* #undef \1 */@' main/php_config.h
 make -j"$(nproc)" cli >make.log
 mkdir -p "$(dirname "$out")"
 cp sapi/cli/php "$out"
