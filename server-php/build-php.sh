@@ -11,7 +11,7 @@ out="$here/src/main/jniLibs/$abi/libphp.so"
 [ -f "$out" ] && { echo "cached $out"; exit 0; }
 ndk="${ANDROID_NDK_LATEST_HOME:-${ANDROID_NDK_ROOT:?NDK not found}}"
 tc="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin"
-export CC="$tc/${triple}24-clang" CXX="$tc/${triple}24-clang++" AR="$tc/llvm-ar" RANLIB="$tc/llvm-ranlib" STRIP="$tc/llvm-strip"
+export CC="$tc/${triple}26-clang" CXX="$tc/${triple}26-clang++" AR="$tc/llvm-ar" RANLIB="$tc/llvm-ranlib" STRIP="$tc/llvm-strip"
 work="$(mktemp -d)"; prefix="$work/prefix"; cd "$work"
 
 curl -fsSL --retry 3 "https://www.sqlite.org/2024/$SQLITE.tar.gz" | tar xz

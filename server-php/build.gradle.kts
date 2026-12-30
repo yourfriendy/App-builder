@@ -15,7 +15,7 @@ android {
         applicationId = "com.placeholder.webapp"
         versionCode = 1
         versionName = "__VERSION_NAME__"
-        minSdk = 24
+        minSdk = 26 // PHP needs libc functions that appeared in Android 8
         targetSdk = 34
         ndk { abiFilters += abis }
     }
