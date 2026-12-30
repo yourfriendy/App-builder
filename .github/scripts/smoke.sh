@@ -9,6 +9,5 @@ for i in $(seq 1 45); do
   if grep -q "SELFTEST 200" <<<"$log"; then grep "SELFTEST" <<<"$log" | tail -1; exit 0; fi
   sleep 2
 done
-echo "::error::backend did not answer"
-grep -vE "^-" <<<"$log" | tail -25
+echo "::error::backend did not answer%0A$(grep -E 'SELFTEST|WebAppServer|Caused|Exception|Error' <<<"$log" | head -14 | cut -c32-220 | tr '\n' '~')"
 exit 1
