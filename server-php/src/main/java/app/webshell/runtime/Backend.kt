@@ -40,7 +40,11 @@ class Backend(private val ctx: Context, private val cfg: AppConfig) {
                 val p = pb.start()
                 process = p
                 Thread { p.inputStream.bufferedReader().forEachLine { Log.i(ServerSupport.TAG, "php: $it") } }.start()
-                if (!ServerSupport.waitForPort(port, 20000)) error("The PHP server did not start")
+                if (!ServerSupport.waitForPort(port, 20000)) {
+                    val exit = try { p.exitValue().toString() } catch (_: IllegalThreadStateException) { "still running" }
+                    Log.e(ServerSupport.TAG, "php exit=$exit binary=${php.length()} canExecute=${php.canExecute()}")
+                    error("The PHP server did not start (exit $exit)")
+                }
                 val url = "http://127.0.0.1:$port/"
                 Log.i(ServerSupport.TAG, "SERVER_READY $url")
                 ServerSupport.selfTest(url, token)
