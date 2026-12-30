@@ -21,7 +21,10 @@ jobs:
         with: { python-version: "3.11" }
       - uses: gradle/actions/setup-gradle@v4
       - if: matrix.runtime == 'php'
-        run: server-php/fetch-php.sh x86_64
+        uses: actions/cache@v4
+        with: { path: server-php/src/main/jniLibs, key: "php-x86_64-${{ hashFiles('server-php/build-php.sh') }}" }
+      - if: matrix.runtime == 'php'
+        run: bash .github/scripts/build-php-ci.sh x86_64
       - name: Build add-on and a sample app
         run: bash .github/scripts/build-sample.sh ${{ matrix.runtime }}
       - name: Enable KVM
@@ -45,8 +48,10 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.11" }
       - uses: gradle/actions/setup-gradle@v4
-      - run: server-php/fetch-php.sh arm64-v8a
-      - run: ./gradlew -q :server-python:assembleRelease :server-php:assembleRelease
+      - uses: actions/cache@v4
+        with: { path: server-php/src/main/jniLibs, key: "php-arm64-${{ hashFiles('server-php/build-php.sh') }}" }
+      - run: bash .github/scripts/build-php-ci.sh arm64-v8a
+      - run: ./gradlew -q --no-parallel :server-python:assembleRelease :server-php:assembleRelease
       - name: Package add-ons
         run: |
           mkdir out

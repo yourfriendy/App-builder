@@ -4,7 +4,7 @@ plugins {
 }
 
 // The PHP backend add-on: the normal template sources plus a static PHP binary shipped as lib/<abi>/libphp.so
-// (see fetch-php.sh). Android may only execute programs that were installed as native libraries.
+// (see build-php.sh). Android may only execute programs that were installed as native libraries.
 val abis = (findProperty("serverAbis") as String? ?: "arm64-v8a").split(",")
 
 android {
@@ -44,5 +44,5 @@ dependencies {
 
 // fail loudly instead of shipping an add-on without PHP in it
 tasks.matching { it.name.startsWith("merge") && it.name.endsWith("NativeLibs") }.configureEach {
-    doFirst { for (abi in abis) check(file("src/main/jniLibs/$abi/libphp.so").exists()) { "Run server-php/fetch-php.sh $abi first" } }
+    doFirst { for (abi in abis) check(file("src/main/jniLibs/$abi/libphp.so").exists()) { "Run server-php/build-php.sh $abi first" } }
 }
