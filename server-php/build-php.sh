@@ -26,7 +26,9 @@ export SQLITE_CFLAGS="-I$prefix/include" SQLITE_LIBS="-L$prefix/lib -lsqlite3 -l
   --enable-pdo --with-pdo-sqlite --with-sqlite3 --enable-session --enable-filter --enable-ctype --enable-tokenizer >configure.log
 # Android has no resolver API: build without dns_get_record() and friends (gethostbyname still works)
 sed -i -E 's@^#define (HAVE_(RES_[A-Z_]+|DNS_[A-Z_]+|FULL_DNS_FUNCS|DN_[A-Z_]+)) .*@/* #undef \1 */@' main/php_config.h
-make -j"$(nproc)" cli >make.log
+# bionic has no getdtablesize()
+grep -rl 'getdtablesize()' main ext/standard | xargs -r sed -i 's/getdtablesize()/((int) sysconf(_SC_OPEN_MAX))/g'
+make -k -j"$(nproc)" cli >make.log
 mkdir -p "$(dirname "$out")"
 cp sapi/cli/php "$out"
 "$STRIP" "$out"
