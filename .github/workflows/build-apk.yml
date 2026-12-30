@@ -2,7 +2,7 @@ name: Build WebApk Builder APK
 
 on:
   push:
-    branches: [main, master]
+    branches: [main, master, addons]
     paths-ignore: ["**.md", "docs/**", "brain/**"]
   pull_request:
   workflow_dispatch:
@@ -24,6 +24,9 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
+
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
 
       - uses: gradle/actions/setup-gradle@v4
 
@@ -47,7 +50,8 @@ jobs:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: ./gradlew :builder:assembleDebug :builder:assembleRelease --no-daemon
+        run: |
+          ./gradlew :builder:assembleDebug :builder:assembleRelease --no-daemon --no-parallel >build.log 2>&1 || { echo "::error::$({ grep -E '^e: |error:' build.log; sed -n '/What went wrong/,/\* Try/p' build.log; } | head -14 | cut -c1-220 | tr '\n' '~')"; exit 1; }
 
       - name: Check that both templates are embedded and keep their icon paths
         run: |

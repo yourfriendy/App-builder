@@ -206,6 +206,8 @@ private fun SourceCard(vm: AppViewModel, onZip: () -> Unit) {
                 SoftButton(if (vm.zipBusy) "Importing…" else "Import ZIP", onZip, enabled = !vm.zipBusy, icon = Ico.Archive)
                 SoftButton("Edit code", { val p = f.project; if (p != null) { vm.tab = 1; vm.enterProject(p) } }, enabled = f.project != null, icon = Ico.Code)
             }
+            val runtime = vm.projectRuntime()
+            if (runtime != null) AddonRow(vm, runtime)
             Hint("ZIP files of static sites and Vite, React, Vue or Angular builds (dist folder) work. Up to 80 MB.")
         }
     }

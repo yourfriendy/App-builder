@@ -97,6 +97,7 @@ fun ApksScreen(vm: AppViewModel, actions: ApkActions, onExportKey: () -> Unit, o
     LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item { HeroHeader(Ico.Layers, "My APKs", "${vm.apks.size} app(s) built on this phone") }
         item { Box(Modifier.padding(horizontal = 14.dp)) { UpdateCard(vm) } }
+        item { Box(Modifier.padding(horizontal = 14.dp)) { AddonsCard(vm) } }
         if (vm.apks.isEmpty()) item {
             Box(Modifier.padding(horizontal = 14.dp)) {
                 GlassCard {

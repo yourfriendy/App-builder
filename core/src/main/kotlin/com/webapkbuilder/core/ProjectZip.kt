@@ -54,7 +54,11 @@ object ProjectZip {
         // find the site root: the folder holding the shallowest index.html
         val indexes = files.keys.filter { it.substringAfterLast('/') == "index.html" }
         var root = ""
-        if (indexes.isNotEmpty()) {
+        // a backend project: the site root is the folder that holds server/
+        val server = files.keys.filter { Regex("(^|.*/)server/(app\\.py|main\\.py|index\\.php)$").matches(it) }.minByOrNull { it.length }
+        if (server != null) {
+            root = server.substringBeforeLast("server/").trimEnd('/')
+        } else if (indexes.isNotEmpty()) {
             val best = indexes.minWith(compareBy<String>({ it.count { c -> c == '/' } }, { it }))
             root = best.substringBeforeLast('/', "")
         } else {

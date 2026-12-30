@@ -152,6 +152,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (problem != null) { message = problem; buildStep = 0; return }
         val extraProblem = f.extras.problem()
         if (extraProblem != null) { message = extraProblem; buildStep = if (extraProblem.contains("tab", true) || extraProblem.contains("floating")) 2 else 4; return }
+        val runtime = projectRuntime()
+        if (runtime != null && runtime !in addons) { message = "Download the ${AddonStore.TITLES[runtime]} add-on first"; buildStep = 0; return }
+        if (runtime != null && f.extras.usesAds) { message = "Ads are not available in backend apps yet"; buildStep = 4; return }
+        val template = runtime?.let { addonStore.file(it) }
         showBuild = true
 
         building = true
@@ -161,7 +165,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val fromProject = f.fromProject
         val project = f.project
         val config = WebAppConfig(
-            mode = if (fromProject) "local" else "remote",
+            mode = if (runtime != null) "server" else if (fromProject) "local" else "remote",
             url = if (fromProject) "" else f.url.trim(),
             name = f.name.trim(),
             javascript = f.javascript,
@@ -197,7 +201,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     log.add("Collecting project files…")
                     store.collect(project!!)
                 } else emptyMap()
-                val out = engine.build(BuildInput(pkg, label, version, config, files, iconUri, signer)) { log.add(it) }
+                val out = engine.build(BuildInput(pkg, label, version, config, files, iconUri, signer, template)) { log.add(it) }
                 if (project != null && fromProject) projectLinks.edit().putString(pkg, project).apply()
                 result = readApk(out)
                 refreshApks()
@@ -234,7 +238,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             icon = try { (appInfo.loadIcon(pm) as Drawable).toBitmap(96, 96).asImageBitmap() } catch (_: Throwable) { null }
         }
         val signer = try { ApkSigning.signerFingerprint(file) } catch (_: Exception) { null }
-        val local = try { java.util.zip.ZipFile(file).use { it.getEntry("assets/www/index.html") != null } } catch (_: Exception) { false }
+        val local = try { java.util.zip.ZipFile(file).use { it.entries().asSequence().any { e -> e.name.startsWith("assets/www/") } } } catch (_: Exception) { false }
         return ApkInfo(file, label, info.packageName, info.versionName ?: "", file.length() / 1024, file.lastModified(), icon, signer, local)
     }
 
@@ -295,6 +299,32 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // ---- backend add-ons ----------------------------------------------------------------------------
+    private val addonStore = AddonStore(app)
+    var addons by mutableStateOf(addonStore.installed())
+    var addonBusy by mutableStateOf<String?>(null)
+    var addonProgress by mutableFloatStateOf(0f)
+
+    fun projectRuntime(): String? = if (form.fromProject) form.project?.let { AddonStore.runtimeFor(store.files(it)) } else null
+
+    fun downloadAddon(id: String) {
+        if (addonBusy != null) return
+        addonBusy = id
+        addonProgress = 0f
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                addonStore.download(id) { addonProgress = it }
+                addons = addonStore.installed()
+            } catch (e: Exception) {
+                message = e.message ?: "Download failed"
+            } finally {
+                addonBusy = null
+            }
+        }
+    }
+
+    fun removeAddon(id: String) { addonStore.delete(id); addons = addonStore.installed() }
+
     // ---- edit & rebuild ----------------------------------------------------------------------------
 
     /** Loads a built APK back into the Build tab (or its code into the Studio). */
@@ -305,7 +335,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 require(engine.keyFor(signer) != null) { "This app was signed with a different key. Import that key below first." }
                 val contents = ApkInspector.read(apk.file.readBytes())
                 val json = JSONObject(contents.configJson ?: error("This APK was not made by WebApk Builder"))
-                val local = json.optString("mode") == "local"
+                val local = json.optString("mode") != "remote"
 
                 var project: String? = null
                 if (local) {
@@ -391,7 +421,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             fabType = j.optString("fabType", "none"), fabValue = j.optString("fabValue"), confirmExit = j.optBoolean("confirmExit"),
             ratePrompt = j.optBoolean("ratePrompt"), updateUrl = j.optString("updateUrl"), appLock = j.optBoolean("appLock"),
             deepLinks = j.optBoolean("deepLinks"), hideSelectors = j.optString("hideSelectors"), textZoom = j.optInt("textZoom", 100),
-            offlineMessage = j.optString("offlineMessage"),
+            offlineMessage = j.optString("offlineMessage"), sqlite = j.optBoolean("sqlite"),
         )
     }
 

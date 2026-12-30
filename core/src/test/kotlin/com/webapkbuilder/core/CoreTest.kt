@@ -131,6 +131,11 @@ class CoreTest {
         assertEquals(2, r.skipped)
     }
 
+    @Test fun backendProjectKeepsItsServerFolder() {
+        val r = ProjectZip.read(ByteArrayInputStream(zipOf("shop/server/app.py" to "a", "shop/server/templates/index.html" to "b")))
+        assertEquals(setOf("server/app.py", "server/templates/index.html"), r.files.keys)
+    }
+
     @Test fun zipWithoutIndexWarns() {
         val r = ProjectZip.read(ByteArrayInputStream(zipOf("a.txt" to "a")))
         assertTrue(r.warnings.isNotEmpty())

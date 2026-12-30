@@ -31,6 +31,8 @@ data class Extras(
     val hideSelectors: String = "",
     val textZoom: Int = 100,
     val offlineMessage: String = "",
+    /** give pages window.AppDB, a SQLite database on the phone */
+    val sqlite: Boolean = false,
 ) {
     val nativeAds get() = testAds || bannerAdId.isNotBlank() || interstitialAdId.isNotBlank()
 
@@ -62,7 +64,7 @@ data class Extras(
             "\"adsenseWebView\":$adsenseWebView,\"adConsent\":$adConsent,\"testAds\":$testAds," +
             "\"toolbar\":$toolbar,\"tabs\":[$tabsJson],\"fabType\":${q(fabType)},\"fabValue\":${q(fabValue)},\"confirmExit\":$confirmExit," +
             "\"ratePrompt\":$ratePrompt,\"updateUrl\":${q(updateUrl)},\"appLock\":$appLock,\"deepLinks\":$deepLinks," +
-            "\"hideSelectors\":${q(hideSelectors)},\"textZoom\":$textZoom,\"offlineMessage\":${q(offlineMessage)}"
+            "\"sqlite\":$sqlite,\"hideSelectors\":${q(hideSelectors)},\"textZoom\":$textZoom,\"offlineMessage\":${q(offlineMessage)}"
     }
 
     companion object {

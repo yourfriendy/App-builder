@@ -97,6 +97,7 @@ fun NativeCard(vm: AppViewModel) {
     val x = f.extras
     GlassCard {
         SectionTitle(Ico.Fingerprint, "Native extras", "Sharing and printing are always on")
+        SettingRow("SQL database", "Pages can use AppDB.query(sql, params), stored on the phone", x.sqlite) { f.extras = f.extras.copy(sqlite = it) }
         SettingRow("App lock", "Ask for the phone's screen lock or fingerprint", x.appLock) { f.extras = f.extras.copy(appLock = it) }
         if (!f.fromProject) {
             SettingRow("Open my domain's links in the app", "Users may need to allow it in Android's app settings", x.deepLinks) { f.extras = f.extras.copy(deepLinks = it) }

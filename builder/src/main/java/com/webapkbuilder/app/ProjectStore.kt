@@ -95,7 +95,7 @@ class ProjectStore(ctx: Context) {
     }
 
     private companion object {
-        val TEXT_EXTENSIONS = setOf("html", "htm", "css", "js", "mjs", "cjs", "ts", "tsx", "jsx", "json", "md", "txt", "svg", "xml", "csv", "yml", "yaml", "webmanifest", "vue", "scss", "less", "ini", "map")
+        val TEXT_EXTENSIONS = setOf("html", "htm", "css", "js", "mjs", "cjs", "ts", "tsx", "jsx", "json", "md", "txt", "svg", "xml", "csv", "yml", "yaml", "webmanifest", "vue", "scss", "less", "ini", "map", "py", "php")
         const val BLANK_HTML = """<!DOCTYPE html>
 <html>
 <head>
