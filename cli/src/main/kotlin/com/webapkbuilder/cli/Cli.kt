@@ -32,7 +32,7 @@ fun main(args: Array<String>) {
         when (p) { "all" -> Permissions.GROUPS.keys; "none" -> emptySet(); else -> p.split(',').map { it.trim() }.toSet() }
     }
     val config = WebAppConfig(
-        mode = if (local != null) "local" else "remote",
+        mode = if (a["runtime"] != null) "server" else if (local != null) "local" else "remote",
         url = a["url"] ?: "",
         name = name,
         fullscreen = a["fullscreen"] == "true",

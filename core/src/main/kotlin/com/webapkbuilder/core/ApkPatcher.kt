@@ -20,6 +20,8 @@ object ApkPatcher {
     const val PLACEHOLDER_DEEPLINK = "__DEEPLINK_HOST__"
     private val PACKAGE_RE = Regex("^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+$")
 
+    val SERVER_ENTRIES = listOf("server/app.py", "app.py", "server/main.py", "main.py", "server/index.php", "index.php")
+
     fun isValidPackage(p: String) = PACKAGE_RE.matches(p) && p.length <= 150
 
     /** Turns the template APK into an (unsigned, zip-aligned) APK for [req]. */
@@ -27,6 +29,7 @@ object ApkPatcher {
         require(isValidPackage(req.packageName)) { "Invalid package name: ${req.packageName}" }
         require(req.label.isNotBlank()) { "App name is empty" }
         if (req.config.mode == "remote") require(req.config.url.startsWith("http://") || req.config.url.startsWith("https://")) { "URL must start with http:// or https://" }
+        if (req.config.mode == "server") require(SERVER_ENTRIES.any { it in req.localFiles }) { "A backend project needs server/app.py or server/index.php" }
         if (req.config.mode == "local") require(req.localFiles.containsKey("index.html")) { "Project needs an index.html" }
 
         val entries = ApkZip.read(template)
