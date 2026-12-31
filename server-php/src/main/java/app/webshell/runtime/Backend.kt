@@ -24,17 +24,18 @@ class Backend(private val ctx: Context, private val cfg: AppConfig) {
                 if (!File(docroot, "index.php").exists()) error("No index.php found in the project")
                 val php = File(ctx.applicationInfo.nativeLibraryDir, "libphp.so")
                 val token = ServerSupport.token()
-                val port = ServerSupport.freePort()
+                val port = ServerSupport.port(ctx, cfg.port)
                 val pb = ProcessBuilder(
                     php.absolutePath,
                     "-d", "session.save_path=${tmp.absolutePath}", "-d", "upload_tmp_dir=${tmp.absolutePath}",
                     "-d", "sys_temp_dir=${tmp.absolutePath}", "-d", "display_errors=1",
-                    "-S", "127.0.0.1:$port", "-t", docroot.absolutePath, router.absolutePath,
+                    "-S", "${if (cfg.lan) "0.0.0.0" else "127.0.0.1"}:$port", "-t", docroot.absolutePath, router.absolutePath,
                 )
                 pb.directory(docroot)
                 pb.redirectErrorStream(true)
                 pb.environment()["APP_DATA_DIR"] = data.absolutePath
                 pb.environment()["APP_TOKEN"] = token
+                pb.environment()["APP_SETTINGS"] = ServerSupport.settings(ctx, cfg, port)
                 pb.environment()["HOME"] = data.absolutePath
                 pb.environment()["TMPDIR"] = tmp.absolutePath
                 val p = pb.start()
@@ -48,6 +49,7 @@ class Backend(private val ctx: Context, private val cfg: AppConfig) {
                 val url = "http://127.0.0.1:$port/"
                 Log.i(ServerSupport.TAG, "SERVER_READY $url")
                 ServerSupport.selfTest(url, token)
+                ServerSupport.runTests(cfg, site, url, token)
                 main.post { ready(url, token) }
             } catch (e: Throwable) {
                 Log.e(ServerSupport.TAG, "PHP backend failed", e)

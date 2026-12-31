@@ -179,6 +179,12 @@ private fun NewProjectDialog(onDismiss: () -> Unit, onCreate: (String, ProjectTe
                 Row(Modifier.clickable { tpl = ProjectTemplate.BLANK }, verticalAlignment = Alignment.CenterVertically) {
                     RadioButton(tpl == ProjectTemplate.BLANK, { tpl = ProjectTemplate.BLANK }); Text("Blank page")
                 }
+                Row(Modifier.clickable { tpl = ProjectTemplate.PYTHON }, verticalAlignment = Alignment.CenterVertically) {
+                    RadioButton(tpl == ProjectTemplate.PYTHON, { tpl = ProjectTemplate.PYTHON }); Text("Python backend + database")
+                }
+                Row(Modifier.clickable { tpl = ProjectTemplate.PHP }, verticalAlignment = Alignment.CenterVertically) {
+                    RadioButton(tpl == ProjectTemplate.PHP, { tpl = ProjectTemplate.PHP }); Text("PHP backend + database")
+                }
             }
         },
         confirmButton = { TextButton(onClick = { onCreate(name, tpl); onDismiss() }) { Text("Create") } },

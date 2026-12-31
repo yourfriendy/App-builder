@@ -5,7 +5,7 @@ import sqlite3
 from flask import Flask, redirect, request
 
 app = Flask(__name__)
-DB = os.path.join(os.environ.get("APP_DATA_DIR", "."), "notes.db")
+DB = os.environ.get("APP_DB", "app.db")
 
 
 def db():

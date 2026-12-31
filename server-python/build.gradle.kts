@@ -22,6 +22,7 @@ android {
     sourceSets.getByName("main") {
         manifest.srcFile("../template/src/main/AndroidManifest.xml")
         res.srcDirs("../template/src/main/res")
+        assets.srcDirs("../template/src/server/assets")
         java.srcDirs("../template/src/main/java", "../template/src/noads/java", "../template/src/server/java", "src/main/java")
     }
     buildTypes { release { isMinifyEnabled = false } }

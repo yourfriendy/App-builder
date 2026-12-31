@@ -1,6 +1,6 @@
 <?php
 // Example backend: PHP + SQLite. Build it with the PHP add-on.
-$db = new PDO('sqlite:' . (getenv('APP_DATA_DIR') ?: '.') . '/notes.db');
+$db = new PDO('sqlite:' . (getenv('APP_DB') ?: 'app.db'));
 $db->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
 $db->exec('CREATE TABLE IF NOT EXISTS notes (id INTEGER PRIMARY KEY, text TEXT)');
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['text'] ?? '') !== '') {

@@ -18,13 +18,14 @@ class Backend(private val ctx: Context, private val cfg: AppConfig) {
                 val site = ServerSupport.unpackSite(ctx)
                 if (!Python.isStarted()) Python.start(AndroidPlatform(ctx.applicationContext))
                 val token = ServerSupport.token()
-                val port = ServerSupport.freePort()
+                val port = ServerSupport.port(ctx, cfg.port)
                 Python.getInstance().getModule("bootstrap")
-                    .callAttr("start", site.absolutePath, ServerSupport.dataDir(ctx).absolutePath, port, token)
+                    .callAttr("start", site.absolutePath, ServerSupport.dataDir(ctx).absolutePath, port, token, ServerSupport.settings(ctx, cfg, port))
                 if (!ServerSupport.waitForPort(port, 20000)) error("The Python server did not start")
                 val url = "http://127.0.0.1:$port/"
                 Log.i(ServerSupport.TAG, "SERVER_READY $url")
                 ServerSupport.selfTest(url, token)
+                ServerSupport.runTests(cfg, site, url, token)
                 main.post { ready(url, token) }
             } catch (e: Throwable) {
                 Log.e(ServerSupport.TAG, "Python backend failed", e)

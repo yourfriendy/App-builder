@@ -70,3 +70,9 @@ One place for the plan. Items are ticked only after the code is written; "verifi
 - Emulator (x86_64, Android 11): Python and PHP sample apps start their server and answer with HTTP 200.
 - Compiled but **not tried on a device**: SQL bridge, add-on download screen, Studio import of server projects.
 - Remaining: PyPI packages, ngrok link, Node.js.
+
+## Round 3 · Backend setup and testing
+- [x] Port, start page, Wi-Fi access, environment variables
+- [x] Admin password (preset or first-run), admin console with SQL, API tester, logs, backup
+- [x] Schema file, tests.json runner, desktop test suite, CI emulator tests
+- [x] Python and PHP starter projects in Studio

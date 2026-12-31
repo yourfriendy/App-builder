@@ -65,6 +65,15 @@ class AppConfig(j: JSONObject) {
 
     val sqlite = j.optBoolean("sqlite", false)
 
+    // backend apps
+    val port = j.optInt("port", 0)
+    val lan = j.optBoolean("lan", false)
+    val adminHash: String = j.optString("adminHash", "")
+    val adminConsole = j.optBoolean("adminConsole", true)
+    val serverButton = j.optBoolean("serverButton", true)
+    val envVars: String = j.optString("envVars", "")
+    val startPath: String = j.optString("startPath", "/")
+
     companion object {
         const val ASSET_HOST = "appassets.androidplatform.net"
         const val LOCAL_START = "https://$ASSET_HOST/index.html"

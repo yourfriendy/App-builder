@@ -1,0 +1,63 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Admin</title>
+<style>
+body{font:14px system-ui,sans-serif;margin:0;background:#0e0f12;color:#ecedf1}main{padding:14px;max-width:720px;margin:auto}
+input,textarea,select,button{font:inherit;box-sizing:border-box;border-radius:10px;border:1px solid #3a3d47;background:#16181d;color:inherit;padding:10px}
+input,textarea{width:100%;margin:4px 0}textarea{font-family:monospace;min-height:80px}
+button{background:#585dce;border:0;cursor:pointer;margin:4px 4px 4px 0}nav button{background:#1f2127}nav button.on{background:#585dce}
+pre{background:#101217;padding:10px;border-radius:10px;overflow:auto;white-space:pre-wrap}table{border-collapse:collapse}td,th{border:1px solid #262930;padding:4px 8px;text-align:left}
+.ok{color:#6dbe95}.bad{color:#dc7a80}[hidden]{display:none}
+</style>
+<main>
+<h2>Backend admin</h2>
+<section id="gate"><p id="gatetext">Enter the admin password</p><input id="pw" type="password" autocomplete="current-password"><button id="go">Continue</button><p id="gateerr" class="bad"></p></section>
+<section id="app" hidden>
+<nav><button data-t="info" class="on">Status</button><button data-t="sql">SQL</button><button data-t="api">API</button><button data-t="tests">Tests</button><button data-t="logs">Logs</button></nav>
+<div id="info"><pre id="infoout"></pre><button id="backup">Download database</button><input id="newpw" type="password" placeholder="New admin password (8+)"><button id="setpw">Change password</button></div>
+<div id="sql" hidden><textarea id="q">SELECT name FROM sqlite_master WHERE type='table'</textarea><button id="run">Run</button><div id="sqlout"></div></div>
+<div id="api" hidden><select id="m"><option>GET<option>POST<option>PUT<option>DELETE</select><input id="p" value="/"><textarea id="b" placeholder="Body (JSON or a=1&b=2)"></textarea><button id="send">Send</button><pre id="apiout"></pre></div>
+<div id="tests" hidden><p>Runs <code>server/tests.json</code> against this server.</p><button id="runtests">Run tests</button><div id="testout"></div></div>
+<div id="logs" hidden><button id="reload">Refresh</button><pre id="logout"></pre></div>
+</section>
+</main>
+<script>
+var session = '', setup = false;
+function $(i){return document.getElementById(i)}
+function api(path, body){
+  var o = {headers:{'X-Admin-Session':session}};
+  if (body){o.method='POST';o.body=JSON.stringify(body);o.headers['Content-Type']='application/json'}
+  return fetch('/__admin/api/'+path,o).then(function(r){return r.json()});
+}
+function esc(s){return String(s).replace(/[&<>]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;'}[c]})}
+api('state').then(function(s){ setup = !s.passwordSet && s.canSetup; if (setup) $('gatetext').textContent='Choose an admin password (8+ characters)';
+  else if (!s.passwordSet) $('gatetext').textContent='Open this page inside the app to set the password first'; });
+$('go').onclick=function(){ api(setup?'setup':'login',{password:$('pw').value}).then(function(r){
+  if(!r.session){$('gateerr').textContent=r.error||'Failed';return} session=r.session;$('gate').hidden=true;$('app').hidden=false;info()})};
+function info(){api('info').then(function(r){$('infoout').textContent=JSON.stringify(r,null,2)})}
+document.querySelectorAll('nav button').forEach(function(b){b.onclick=function(){
+  document.querySelectorAll('nav button').forEach(function(x){x.className=x===b?'on':''});
+  ['info','sql','api','tests','logs'].forEach(function(t){$(t).hidden=t!==b.dataset.t}); if(b.dataset.t==='logs')logs(); if(b.dataset.t==='info')info()}});
+function logs(){api('logs').then(function(r){$('logout').textContent=(r.lines||[]).join('\n')||'No requests yet'})}
+$('reload').onclick=logs;
+$('run').onclick=function(){api('sql',{sql:$('q').value}).then(function(r){
+  if(r.error){$('sqlout').innerHTML='<p class="bad">'+esc(r.error)+'</p>';return}
+  if(!r.columns.length){$('sqlout').innerHTML='<p class="ok">Done, '+r.changes+' row(s) changed</p>';return}
+  $('sqlout').innerHTML='<div style="overflow:auto"><table><tr>'+r.columns.map(function(c){return '<th>'+esc(c)}).join('')+'</tr>'+
+    r.rows.map(function(x){return '<tr>'+x.map(function(v){return '<td>'+esc(v)}).join('')}).join('')+'</table></div>'})};
+function call(method,path,body){
+  var o={method:method,headers:{}};
+  if(body&&method!=='GET'){o.body=body;o.headers['Content-Type']=body.trim().charAt(0)==='{'||body.trim().charAt(0)==='['?'application/json':'application/x-www-form-urlencoded'}
+  var t=Date.now(); return fetch(path,o).then(function(r){return r.text().then(function(x){return {status:r.status,body:x,ms:Date.now()-t}})});
+}
+$('send').onclick=function(){call($('m').value,$('p').value,$('b').value).then(function(r){$('apiout').textContent=r.status+'  ('+r.ms+' ms)\n\n'+r.body.slice(0,4000)})};
+$('runtests').onclick=function(){api('tests').then(function(r){
+  if(!r.tests||!r.tests.length){$('testout').innerHTML='<p>No tests found. Add server/tests.json.</p>';return}
+  var out=[],pass=0,chain=Promise.resolve();
+  r.tests.forEach(function(t){chain=chain.then(function(){return call(t.method||'GET',t.path||'/',t.body||'').then(function(res){
+    var ok=res.status===(t.status||200)&&(!t.contains||res.body.indexOf(t.contains)>=0); if(ok)pass++;
+    out.push('<p class="'+(ok?'ok':'bad')+'">'+(ok?'PASS ':'FAIL ')+esc(t.name||t.path)+' ('+res.status+', '+res.ms+' ms)</p>')})})});
+  chain.then(function(){$('testout').innerHTML='<h3>'+pass+' of '+r.tests.length+' passed</h3>'+out.join('')})})};
+$('backup').onclick=function(){fetch('/__admin/api/backup',{headers:{'X-Admin-Session':session}}).then(function(r){return r.blob()}).then(function(b){
+  var a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='app.db';document.body.appendChild(a);a.click();a.remove()})};
+$('setpw').onclick=function(){api('password',{password:$('newpw').value}).then(function(r){alert(r.error||'Password changed')})};
+</script>

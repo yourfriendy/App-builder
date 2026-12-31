@@ -28,6 +28,7 @@ import com.webapkbuilder.core.ApkPatcher
 import com.webapkbuilder.core.ApkSigning
 import com.webapkbuilder.core.Extras
 import com.webapkbuilder.core.NavTab
+import com.webapkbuilder.core.PasswordHash
 import com.webapkbuilder.core.SiteInfo
 import com.webapkbuilder.core.ProjectZip
 import com.webapkbuilder.core.WebAppConfig
@@ -68,6 +69,7 @@ class BuildForm {
     var injectCss by mutableStateOf("")
     var injectJs by mutableStateOf("")
     var extras by mutableStateOf(Extras())
+    var adminPassword by mutableStateOf("")
 
     var notifications by mutableStateOf(true)
     var downloads by mutableStateOf(true)
@@ -150,6 +152,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             else -> null
         }
         if (problem != null) { message = problem; buildStep = 0; return }
+        if (f.adminPassword.isNotEmpty()) {
+            if (f.adminPassword.length < PasswordHash.MIN_LENGTH) { message = "The admin password needs at least ${PasswordHash.MIN_LENGTH} characters"; buildStep = 0; return }
+            f.extras = f.extras.copy(adminHash = PasswordHash.create(f.adminPassword))
+        }
         val extraProblem = f.extras.problem()
         if (extraProblem != null) { message = extraProblem; buildStep = if (extraProblem.contains("tab", true) || extraProblem.contains("floating")) 2 else 4; return }
         val runtime = projectRuntime()
@@ -422,6 +428,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             ratePrompt = j.optBoolean("ratePrompt"), updateUrl = j.optString("updateUrl"), appLock = j.optBoolean("appLock"),
             deepLinks = j.optBoolean("deepLinks"), hideSelectors = j.optString("hideSelectors"), textZoom = j.optInt("textZoom", 100),
             offlineMessage = j.optString("offlineMessage"), sqlite = j.optBoolean("sqlite"),
+            port = j.optInt("port"), lan = j.optBoolean("lan"), adminHash = j.optString("adminHash"),
+            adminConsole = j.optBoolean("adminConsole", true), serverButton = j.optBoolean("serverButton", true),
+            envVars = j.optString("envVars"), startPath = j.optString("startPath", "/"),
         )
     }
 

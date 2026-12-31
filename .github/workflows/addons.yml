@@ -2,7 +2,7 @@ name: Backend add-ons
 on:
   push:
     branches: [addons, main]
-    paths: ["server-*/**", "template/**", "core/**", "samples/**", ".github/workflows/addons.yml", ".github/scripts/**"]
+    paths: ["tests/**", "server-*/**", "template/**", "core/**", "samples/**", ".github/workflows/addons.yml", ".github/scripts/**"]
   workflow_dispatch:
 permissions:
   contents: write
@@ -25,6 +25,10 @@ jobs:
         with: { path: server-php/src/main/jniLibs, key: "php-x86_64-${{ hashFiles('server-php/build-php.sh') }}" }
       - if: matrix.runtime == 'php'
         run: bash .github/scripts/build-php-ci.sh x86_64
+      - name: Backend tests on the runner
+        run: |
+          pip install -q flask
+          python3 tests/backend_test.py ${{ matrix.runtime }} >test.log 2>&1 || { echo "::error::$(grep -E 'FAIL|Error|did not' test.log | head -12 | tr '\n' '~')"; exit 1; }
       - name: Build add-on and a sample app
         run: bash .github/scripts/build-sample.sh ${{ matrix.runtime }}
       - name: Enable KVM

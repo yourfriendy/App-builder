@@ -127,13 +127,54 @@ class MainActivity : Activity() {
             baseHost = "127.0.0.1"
             currentHost = "127.0.0.1"
             CookieManager.getInstance().setCookie(url, "${ServerCookie.NAME}=$token; Path=/")
-            webView.loadUrl(url)
+            webView.loadUrl(url + cfg.startPath.trimStart('/'))
+            if (cfg.serverButton) addServerButton(url)
         }, { message ->
             hideSplash()
             loadFailed = true
             (offline as LinearLayout).let { (it.getChildAt(0) as TextView).text = message }
             offline.visibility = View.VISIBLE
         })
+    }
+
+    /** Small button that shows the server's addresses and opens the admin console. */
+    private fun addServerButton(url: String) {
+        val button = TextView(this).apply {
+            text = "\u2630"
+            textSize = 18f
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            background = android.graphics.drawable.GradientDrawable().apply { shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(0x88000000.toInt()) }
+            contentDescription = "Server"
+            setOnClickListener { showServer(url) }
+        }
+        root.addView(button, FrameLayout.LayoutParams(dp(36), dp(36), Gravity.TOP or Gravity.END).apply { setMargins(0, dp(8), dp(8), 0) })
+    }
+
+    private fun wifiAddress(): String? = try {
+        java.net.NetworkInterface.getNetworkInterfaces().toList().filter { it.isUp && !it.isLoopback }
+            .flatMap { it.inetAddresses.toList() }.firstOrNull { it is java.net.Inet4Address && it.isSiteLocalAddress }?.hostAddress
+    } catch (_: Exception) {
+        null
+    }
+
+    private fun showServer(url: String) {
+        val port = Uri.parse(url).port
+        val lan = if (cfg.lan) wifiAddress()?.let { "http://$it:$port/" } else null
+        val actions = ArrayList<Pair<String, () -> Unit>>()
+        actions.add("Home" to { webView.loadUrl(url) })
+        if (cfg.adminConsole) actions.add("Admin console (status, SQL, tests, logs)" to { webView.loadUrl(url + "__admin") })
+        actions.add("Copy local address  $url" to { copy(url) })
+        if (lan != null) actions.add("Copy Wi-Fi address  $lan" to { copy(lan) })
+        AlertDialog.Builder(this)
+            .setTitle("Server on port $port")
+            .setItems(actions.map { it.first }.toTypedArray()) { _, i -> actions[i].second() }
+            .show()
+    }
+
+    private fun copy(text: String) {
+        getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(android.content.ClipData.newPlainText("address", text))
+        toast("Copied")
     }
 
     private fun deepLink(intent: Intent?): String? {

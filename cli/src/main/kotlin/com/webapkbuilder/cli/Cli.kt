@@ -47,6 +47,12 @@ fun main(args: Array<String>) {
         splashColor = a["splash-color"] ?: "",
         secure = a["secure"] == "true",
         askDownloadLocation = a["ask-download-location"] != "false",
+        extras = Extras(
+            port = a["port"]?.toInt() ?: 0,
+            lan = a["lan"] == "true",
+            adminHash = a["admin-password"]?.let { PasswordHash.create(it) } ?: "",
+            envVars = a["env-file"]?.let { File(it).readText() } ?: "",
+        ),
         injectCss = a["css-file"]?.let { File(it).readText() } ?: "",
         injectJs = a["js-file"]?.let { File(it).readText() } ?: "",
         notifications = "notifications" in perms, downloads = "downloads" in perms, camera = "camera" in perms,

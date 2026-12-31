@@ -3,10 +3,10 @@ package com.webapkbuilder.app
 import android.content.Context
 import java.io.File
 
-enum class ProjectTemplate { STARTER, BLANK }
+enum class ProjectTemplate { STARTER, BLANK, PYTHON, PHP }
 
 /** Web projects edited in the in-app IDE. Each project is a folder of plain files in the app's private storage. */
-class ProjectStore(ctx: Context) {
+class ProjectStore(private val ctx: Context) {
     val root = File(ctx.filesDir, "projects").apply { mkdirs() }
 
     fun list(): List<String> =
@@ -23,6 +23,8 @@ class ProjectStore(ctx: Context) {
         require(!dir.exists()) { "A project called \"$name\" already exists" }
         dir.mkdirs()
         when (template) {
+            ProjectTemplate.PYTHON -> copyAssets("python", name, "")
+            ProjectTemplate.PHP -> copyAssets("php", name, "")
             ProjectTemplate.BLANK -> write(name, "index.html", BLANK_HTML)
             ProjectTemplate.STARTER -> {
                 write(name, "index.html", STARTER_HTML)
@@ -54,6 +56,13 @@ class ProjectStore(ctx: Context) {
     fun isText(path: String): Boolean = path.substringAfterLast('.', "").lowercase() in TEXT_EXTENSIONS
 
     fun size(project: String, path: String): Long = resolve(project, path).length()
+
+    /** Copies a starter project that ships in the app's assets (the repository's samples folder). */
+    private fun copyAssets(path: String, project: String, relative: String) {
+        val children = ctx.assets.list(path).orEmpty()
+        if (children.isEmpty()) write(project, relative, ctx.assets.open(path).bufferedReader().use { it.readText() })
+        else for (c in children) copyAssets("$path/$c", project, if (relative.isEmpty()) c else "$relative/$c")
+    }
 
     fun deleteProject(project: String) { dir(project).deleteRecursively() }
 

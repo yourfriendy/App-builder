@@ -59,6 +59,7 @@ android {
         }
     }
     sourceSets.getByName("main").assets.srcDir(templateAssetsDir)
+    sourceSets.getByName("main").assets.srcDir(rootProject.layout.projectDirectory.dir("samples")) // backend starter projects
 
     buildFeatures { compose = true }
     compileOptions {

@@ -23,7 +23,7 @@ android {
         manifest.srcFile("../template/src/main/AndroidManifest.xml")
         res.srcDirs("../template/src/main/res")
         java.srcDirs("../template/src/main/java", "../template/src/noads/java", "../template/src/server/java", "src/main/java")
-        assets.srcDirs("src/main/assets")
+        assets.srcDirs("src/main/assets", "../template/src/server/assets")
         jniLibs.srcDirs("src/main/jniLibs")
     }
     buildTypes { release { isMinifyEnabled = false } }

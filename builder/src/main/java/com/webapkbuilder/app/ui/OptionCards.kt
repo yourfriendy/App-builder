@@ -23,6 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.webapkbuilder.app.AppViewModel
 import com.webapkbuilder.core.Extras
@@ -87,6 +88,37 @@ fun MenuCards(vm: AppViewModel) {
             val label = when (x.fabType) { "whatsapp" -> "Number with country code"; "phone" -> "Phone number"; "email" -> "Email address"; else -> "Link" }
             Field(x.fabValue, label, { set(f.extras.copy(fabValue = it)) }, type = if (x.fabType == "email") KeyboardType.Email else if (x.fabType == "link") KeyboardType.Uri else KeyboardType.Phone)
         }
+    }
+}
+
+/** Server settings, shown when the chosen project has a backend. */
+@Composable
+fun BackendCard(vm: AppViewModel, runtime: String) {
+    val f = vm.form
+    val x = f.extras
+    GlassCard {
+        SectionTitle(Ico.Sliders, "Server settings", if (runtime == "php") "PHP backend" else "Python backend")
+        Field(
+            if (x.port == 0) "" else x.port.toString(), "Port (empty = automatic)",
+            { v -> f.extras = f.extras.copy(port = v.filter { it.isDigit() }.take(5).toIntOrNull() ?: 0) }, type = KeyboardType.Number,
+        )
+        Field(x.startPath, "Start page", { f.extras = f.extras.copy(startPath = it) }, "For example / or /dashboard")
+        OutlinedTextField(
+            f.adminPassword, { f.adminPassword = it }, label = { Text("Admin password") }, singleLine = true, shape = shape,
+            visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth(),
+            supportingText = {
+                Text(
+                    if (x.adminHash.isNotEmpty() && f.adminPassword.isEmpty()) "Keeping the password set before"
+                    else "8+ characters. Empty: chosen in the app on first use",
+                )
+            },
+        )
+        SettingRow("Admin console", "Status, SQL, API tester, tests, logs and backup at /__admin", x.adminConsole) { f.extras = f.extras.copy(adminConsole = it) }
+        SettingRow("Server button", "Shows the addresses and opens the console", x.serverButton) { f.extras = f.extras.copy(serverButton = it) }
+        SettingRow("Allow Wi-Fi devices", "Others on the same network can open the server with the password", x.lan) { f.extras = f.extras.copy(lan = it) }
+        if (x.lan) Hint("Wi-Fi traffic is plain HTTP: use this only on networks you trust.")
+        Field(x.envVars, "Environment variables", { f.extras = f.extras.copy(envVars = it) }, "NAME=value, one per line. Anyone can read them from the APK", lines = 3)
+        Hint("Database: server/schema.sql creates the tables. Tests: server/tests.json, run from the admin console.")
     }
 }
 

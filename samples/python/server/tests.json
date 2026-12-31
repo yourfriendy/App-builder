@@ -1,0 +1,4 @@
+[
+  {"name": "Home page loads", "path": "/", "contains": "Python notes"},
+  {"name": "A note can be added", "method": "POST", "path": "/add", "body": "text=from-test", "contains": "from-test"}
+]

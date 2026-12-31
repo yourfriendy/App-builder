@@ -118,7 +118,7 @@ fun BuildScreen(vm: AppViewModel, actions: ApkActions) {
                         ) { step ->
                             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                                 when (step) {
-                                    0 -> { SourceCard(vm, onZip); IdentityCard(vm, icon, onLogo) }
+                                    0 -> { SourceCard(vm, onZip); vm.projectRuntime()?.let { BackendCard(vm, it) }; IdentityCard(vm, icon, onLogo) }
                                     1 -> {
                                         if (!wide) PreviewCard(vm, icon, Modifier.fillMaxWidth(0.56f).align(Alignment.CenterHorizontally))
                                         AppearanceCard(vm, onColor)

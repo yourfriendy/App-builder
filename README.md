@@ -52,6 +52,14 @@ Icons are from [Lucide](https://lucide.dev) (ISC License).
 
 The plan and its status are in [PLAN.md](PLAN.md).
 
+## Backend apps (Python and PHP add-ons)
+
+Put `server/app.py` (Flask/WSGI) or `server/index.php` in a project. Optional: `server/schema.sql` (creates tables; write it with `IF NOT EXISTS`) and `server/tests.json`. The database path is in `APP_DB`.
+
+Build options: port, start page, admin password, admin console (`/__admin`: status, SQL, API tester, tests, logs, database backup), server button, Wi-Fi access, environment variables. Environment variables can be read by anyone who unpacks the APK, and Wi-Fi access is plain HTTP.
+
+Tests: `python3 tests/backend_test.py` (desktop), and CI runs each sample's tests on an Android emulator.
+
 ## Build it with GitHub Actions
 
 1. Push this repository to GitHub.
